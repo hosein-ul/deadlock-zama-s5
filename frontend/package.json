@@ -9,6 +9,8 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@reown/appkit": "^2.0.0",
+    "@reown/appkit-adapter-ethers": "^2.0.0",
     "@types/qrcode": "^1.5.6",
     "@walletconnect/ethereum-provider": "^2.26.2",
     "ethers": "^6.17.0",

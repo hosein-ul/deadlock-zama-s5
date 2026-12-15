@@ -1,4 +1,3 @@
-import QRCode from 'qrcode';
 import { SoundEngine } from '../audio/SoundEngine';
 import { HitResult, Renderer25D } from '../engine/Renderer25D';
 import {
@@ -8,7 +7,6 @@ import {
   formatTokenAmount,
   ZAMA_PIXEL_BADGE,
 } from '../fhe/ConfidentialTokens';
-import { DiscoveredWallet, MOBILE_WALLET_DEEPLINKS } from '../fhe/WalletDiscovery';
 import { OnChainGameState } from '../fhe/SepoliaFHEClient';
 import { ZamaFHEEngine } from '../fhe/ZamaFHEEngine';
 import {
@@ -198,7 +196,11 @@ export class GameController {
 
     const walletStatusEl = document.getElementById('sepolia-wallet-status');
     document.getElementById('btn-connect-sepolia')?.addEventListener('click', () => {
-      this.openWalletModal();
+      if (!this.fhe.sepolia.isConnected) {
+        void this.fhe.sepolia.openWalletKitModal().catch(() => this.openWalletModal());
+      } else {
+        this.openWalletModal();
+      }
     });
 
     document.getElementById('btn-hiw-switch-sepolia')?.addEventListener('click', async () => {
@@ -345,7 +347,15 @@ export class GameController {
   }
 
   private bindWalletAndTokens(): void {
-    const openWallet = () => this.openWalletModal();
+    const openWallet = () => {
+      if (!this.fhe.sepolia.isConnected) {
+        void this.fhe.sepolia.openWalletKitModal().catch(() => {
+          this.openWalletModal();
+        });
+      } else {
+        this.openWalletModal();
+      }
+    };
     document.getElementById('btn-wallet-top')?.addEventListener('click', openWallet);
     document.getElementById('btn-hub-wallet')?.addEventListener('click', openWallet);
     document.getElementById('btn-pvp-wallet')?.addEventListener('click', openWallet);
@@ -353,110 +363,9 @@ export class GameController {
       this.elWalletModal.classList.add('hidden');
     });
 
-    const renderEip6963 = (wallets: DiscoveredWallet[]) => {
-      const container = document.getElementById('wallet-eip6963-list');
-      if (!container) return;
-      if (wallets.length === 0) {
-        const popular = [
-          { name: 'MetaMask', tag: 'MM', color: '#e2761b' },
-          { name: 'Rabby Wallet', tag: 'RB', color: '#8697ff' },
-          { name: 'Coinbase Wallet', tag: 'CB', color: '#3b82f6' },
-          { name: 'Trust Wallet', tag: 'TW', color: '#3375bb' },
-          { name: 'Phantom', tag: 'PH', color: '#ab9ff2' },
-        ];
-        container.innerHTML = popular
-          .map(
-            (w) => `<button type="button" class="wallet-row-btn wallet-quick-wc" data-wallet-name="${w.name}">
-              <span class="wallet-row-left">
-                <span class="wallet-monogram" style="border-color:${w.color}55;color:${w.color};">${w.tag}</span>
-                <span class="wallet-row-text"><strong>${w.name}</strong></span>
-              </span>
-              <span class="wallet-row-chevron">›</span>
-            </button>`
-          )
-          .join('');
-        container.querySelectorAll<HTMLButtonElement>('.wallet-quick-wc').forEach((btn) => {
-          btn.addEventListener('click', () => {
-            document.getElementById('btn-wallet-connect-wc')?.click();
-          });
-        });
-        return;
-      }
-      container.innerHTML = wallets
-        .map((w, idx) => {
-          const iconHtml = w.icon
-            ? `<img src="${w.icon}" alt="" class="wallet-row-img" />`
-            : `<span class="wallet-monogram">${w.name.slice(0, 2).toUpperCase()}</span>`;
-          return `<button type="button" class="wallet-row-btn wallet-provider-btn" data-wallet-idx="${idx}">
-            <span class="wallet-row-left">
-              ${iconHtml}
-              <span class="wallet-row-text"><strong>${w.name}</strong></span>
-            </span>
-            <span class="wallet-row-tag installed">Installed</span>
-          </button>`;
-        })
-        .join('');
-      container.querySelectorAll<HTMLButtonElement>('.wallet-provider-btn').forEach((btn) => {
-        btn.addEventListener('click', async () => {
-          const w = wallets[Number(btn.dataset.walletIdx)];
-          if (!w) return;
-          btn.disabled = true;
-          try {
-            const summary = await this.fhe.sepolia.connectInjectedWallet(w);
-            if (summary.isSepolia) this.setNetworkModeUI('SEPOLIA');
-            this.syncWalletUI();
-          } catch (err) {
-            this.fhe.log('WalletError', (err as Error).message, 'system');
-          } finally {
-            btn.disabled = false;
-          }
-        });
-      });
-    };
-
-    this.fhe.sepolia.discovery.subscribe(renderEip6963);
-
-    document.getElementById('btn-wallet-connect-wc')?.addEventListener('click', async () => {
-      const qrPanel = document.getElementById('wallet-wc-qr-panel');
-      const qrCanvas = document.getElementById('wallet-wc-qr-canvas') as HTMLCanvasElement | null;
-      const wcStatus = document.getElementById('wallet-wc-status');
-      const deeplinksEl = document.getElementById('wallet-wc-deeplinks');
-      qrPanel?.classList.remove('hidden');
-      if (wcStatus) wcStatus.textContent = 'Generating encrypted WalletConnect v2 pairing URI...';
-      try {
-        const summary = await this.fhe.sepolia.connectWalletConnect((uri) => {
-          this.activeWcUri = uri;
-          if (qrCanvas) {
-            void QRCode.toCanvas(qrCanvas, uri, {
-              width: 184,
-              margin: 1,
-              color: { dark: '#e6dfd1', light: '#14120e' },
-            });
-          }
-          if (deeplinksEl) {
-            deeplinksEl.innerHTML = MOBILE_WALLET_DEEPLINKS.map(
-              (dl) =>
-                `<a class="wc-deeplink-pill" href="${dl.buildUrl(uri)}" target="_blank" rel="noopener noreferrer">[${dl.shortTag}] ${dl.name}</a>`
-            ).join('');
-          }
-          if (wcStatus) wcStatus.textContent = 'Scan QR or tap a mobile wallet below to pair.';
-        });
-        qrPanel?.classList.add('hidden');
-        if (summary.isSepolia) this.setNetworkModeUI('SEPOLIA');
-        this.syncWalletUI();
-      } catch (err) {
-        if (wcStatus) wcStatus.textContent = `WalletConnect note: ${(err as Error).message}`;
-      }
-    });
-
-    document.getElementById('btn-wc-copy-uri')?.addEventListener('click', (e) => {
-      if (!this.activeWcUri) return;
-      if (navigator.clipboard) void navigator.clipboard.writeText(this.activeWcUri);
-      const btn = e.currentTarget as HTMLElement;
-      btn.textContent = 'PAIRING URI COPIED';
-      window.setTimeout(() => {
-        btn.textContent = 'COPY PAIRING URI';
-      }, 1600);
+    document.getElementById('btn-wallet-connect-wc')?.addEventListener('click', () => {
+      this.elWalletModal.classList.add('hidden');
+      void this.fhe.sepolia.openWalletKitModal();
     });
 
     document.getElementById('btn-wallet-switch-sepolia')?.addEventListener('click', async () => {
@@ -466,23 +375,25 @@ export class GameController {
         this.setNetworkModeUI('SEPOLIA');
         this.syncWalletUI();
       } catch (err) {
-        if (sub) sub.textContent = `Network switch note: ${(err as Error).message}`;
+        if (sub) sub.textContent = (err as Error).message;
       }
     });
 
     document.getElementById('btn-wallet-disconnect')?.addEventListener('click', async () => {
       await this.fhe.sepolia.disconnect();
+      this.setNetworkModeUI('SIM');
+      this.elWalletModal.classList.add('hidden');
       this.syncWalletUI();
     });
 
     document.getElementById('btn-decrypt-balances')?.addEventListener('click', async (e) => {
       const btn = e.currentTarget as HTMLButtonElement;
-      const orig = btn.textContent || 'DECRYPT VIA EIP-712';
+      const orig = btn.textContent || 'Decrypt';
       btn.disabled = true;
-      btn.textContent = 'DECRYPTING...';
+      btn.textContent = 'Decrypting...';
       try {
-        await this.fhe.sepolia.decryptConfidentialBalances(!this.fhe.isLiveSepoliaActive);
-        this.fhe.log('BalancesDecrypted', 'Holder-only EIP-712 decryption revealed ERC-7984 euint64 balances', 'proof');
+        await this.fhe.sepolia.decryptConfidentialBalances();
+        this.fhe.log('BalancesDecrypted', 'Holder-only EIP-712 decryption revealed official Zama Sepolia ERC-7984 balances', 'proof');
       } catch (err) {
         this.fhe.log('DecryptError', (err as Error).message, 'system');
       } finally {
@@ -492,7 +403,12 @@ export class GameController {
       }
     });
 
-    this.fhe.sepolia.setOnAccountOrChainChanged(() => this.syncWalletUI());
+    this.fhe.sepolia.setOnAccountOrChainChanged(() => {
+      if (this.fhe.sepolia.isConnected && this.fhe.sepolia.isSepolia) {
+        this.setNetworkModeUI('SEPOLIA');
+      }
+      this.syncWalletUI();
+    });
     this.syncWalletUI();
   }
 
@@ -611,57 +527,52 @@ export class GameController {
 
     const decryptBtn = document.getElementById('btn-decrypt-balances') as HTMLButtonElement | null;
     if (decryptBtn) {
-      const canDecrypt = Boolean(sep.isConnected && sep.isSepolia && sep.vaultContract);
+      const canDecrypt = Boolean(sep.isConnected && sep.isSepolia);
       decryptBtn.disabled = !canDecrypt;
       decryptBtn.classList.toggle('hidden', !sep.isConnected);
     }
 
     const tokenGrid = document.getElementById('wallet-token-grid');
-    if (tokenGrid) {
-      if (!sep.isConnected) {
-        tokenGrid.innerHTML = `<div class="wallet-empty-note">Connect your wallet on Ethereum Sepolia (11155111) to view real on-chain ERC-7984 balances.</div>`;
-      } else if (!sep.vaultContract) {
-        tokenGrid.innerHTML = `<div class="wallet-empty-note">Wallet connected on ${sep.getNetworkLabel()}. Supported ERC-7984 table tokens: cUSDT, cUSDC, cETH, cZAMA.</div>`;
-      } else {
-        tokenGrid.innerHTML = CONFIDENTIAL_TOKEN_LIST.map((cfg) => {
-          const entry = sep.tokenBalances[cfg.symbol];
-          const hasHandle = Boolean(entry.handle && entry.handle.length > 10);
-          const balStr =
-            entry.isDecrypted && entry.decryptedBalance !== null
-              ? `${formatTokenAmount(entry.decryptedBalance, cfg.symbol)} ${cfg.symbol}`
-              : hasHandle
-                ? 'ENCRYPTED (euint64)'
-                : '0 (NO BALANCE)';
-          const handleLine = hasHandle ? `<div class="token-card-handle">${entry.handle.slice(0, 18)}...</div>` : '';
-          return `<div class="token-card">
-            <div class="token-card-left">
-              <img src="${cfg.icon}" class="pixel-icon-sm" alt="${cfg.symbol}" />
-              <div style="min-width:0;">
-                <div class="token-card-symbol">${cfg.symbol}</div>
-                <div class="token-card-balance">${balStr}</div>
-                ${handleLine}
-              </div>
+    if (tokenGrid && sep.isConnected) {
+      tokenGrid.innerHTML = CONFIDENTIAL_TOKEN_LIST.map((cfg) => {
+        const entry = sep.tokenBalances[cfg.symbol];
+        const hasHandle = Boolean(entry.handle && entry.handle.length > 10);
+        const balStr =
+          entry.isDecrypted && entry.decryptedBalance !== null
+            ? `${formatTokenAmount(entry.decryptedBalance, cfg.symbol)} ${cfg.symbol}`
+            : hasHandle
+              ? 'Encrypted (euint64)'
+              : `0 ${cfg.symbol}`;
+        const handleLine = hasHandle ? `<div class="token-card-handle">${entry.handle.slice(0, 18)}...</div>` : '';
+        return `<div class="token-card">
+          <div class="token-card-left">
+            <img src="${cfg.icon}" class="pixel-icon-sm" alt="${cfg.symbol}" />
+            <div style="min-width:0;">
+              <div class="token-card-symbol">${cfg.symbol}</div>
+              <div class="token-card-balance">${balStr}</div>
+              ${handleLine}
             </div>
-            <button type="button" class="token-faucet-btn" data-faucet="${cfg.symbol}">CLAIM</button>
-          </div>`;
-        }).join('');
-        tokenGrid.querySelectorAll<HTMLButtonElement>('.token-faucet-btn').forEach((btn) => {
-          btn.addEventListener('click', async () => {
-            const sym = btn.dataset.faucet as ConfidentialTokenSymbol;
-            if (!sym) return;
-            btn.disabled = true;
-            btn.textContent = 'SIGN...';
-            try {
-              const res = await this.fhe.sepolia.claimConfidentialFaucet(sym);
-              this.fhe.log('ConfidentialMint', `On-chain ERC-7984 ${sym} claimed (${res.txHash.slice(0, 14)}...)`, 'fhe', res.txHash);
-            } catch (err) {
-              this.fhe.log('FaucetError', (err as Error).message, 'system');
-            } finally {
-              this.syncWalletUI();
-            }
-          });
+          </div>
+          <button type="button" class="token-faucet-btn" data-faucet="${cfg.symbol}" ${!sep.isSepolia ? 'disabled' : ''}>FAUCET</button>
+        </div>`;
+      }).join('');
+      tokenGrid.querySelectorAll<HTMLButtonElement>('.token-faucet-btn').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const sym = btn.dataset.faucet as ConfidentialTokenSymbol;
+          if (!sym) return;
+          btn.disabled = true;
+          try {
+            const res = await this.fhe.sepolia.claimConfidentialFaucet(sym, (step) => {
+              btn.textContent = step;
+            });
+            this.fhe.log('ZamaFaucet', `Minted & shielded real Sepolia ${sym} (${res.txHash.slice(0, 14)}...)`, 'fhe', res.txHash);
+          } catch (err) {
+            this.fhe.log('FaucetError', (err as Error).message, 'system');
+          } finally {
+            this.syncWalletUI();
+          }
         });
-      }
+      });
     }
 
     const hiwStrip = document.getElementById('hiw-token-strip');

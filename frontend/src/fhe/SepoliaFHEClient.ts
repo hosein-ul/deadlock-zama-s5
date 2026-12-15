@@ -1,11 +1,15 @@
-import { BrowserProvider, Contract, Interface, JsonRpcSigner } from 'ethers';
+import { BrowserProvider, Contract, Interface, JsonRpcSigner, parseUnits } from 'ethers';
 import type { Eip1193Provider } from 'ethers';
+import { createAppKit } from '@reown/appkit';
+import { EthersAdapter } from '@reown/appkit-adapter-ethers';
+import { sepolia } from '@reown/appkit/networks';
 import {
   CONFIDENTIAL_TOKEN_LIST,
   CONFIDENTIAL_TOKENS,
   ConfidentialTokenSymbol,
+  ERC20_MINTABLE_ABI,
+  ERC7984_WRAPPER_ABI,
   TokenBalanceEntry,
-  VAULT_ABI,
 } from './ConfidentialTokens';
 import { DiscoveredWallet, WalletDiscovery } from './WalletDiscovery';
 
@@ -13,10 +17,9 @@ export const SEPOLIA_CHAIN_ID = 11155111;
 export const SEPOLIA_CHAIN_HEX = '0xaa36a7';
 export const DEFAULT_DEADLOCK_ADDRESS = '0x418BDB683Bfc9107E699339162Ad39e53Ed70127';
 const CONTRACT_STORAGE_KEY = 'deadlock_sepolia_contract_v1';
-const VAULT_STORAGE_KEY = 'deadlock_sepolia_vault_v1';
 const WC_PROJECT_ID_STORAGE_KEY = 'deadlock_wc_project_id_v1';
 
-// Default WalletConnect v2 / Reown Cloud project ID (override via VITE_WALLETCONNECT_PROJECT_ID)
+// Official Reown / WalletConnect Cloud project ID (override via VITE_WALLETCONNECT_PROJECT_ID)
 const DEFAULT_WC_PROJECT_ID = 'b56e18d47c72ab683b10814fe9495694';
 
 export const DEADLOCK_ABI = [
@@ -106,14 +109,10 @@ interface ZamaRelayerInstance {
     startTimestamp: string,
     durationDays: string
   ) => Promise<Record<string, boolean | number | bigint | string>>;
-  createEncryptedInput?: (contractAddress: string, userAddress: string) => {
-    add64: (val: bigint | number) => { encrypt: () => Promise<{ handles: string[]; inputProof: string }> };
-  };
 }
 
 declare global {
   interface Window {
-    ethereum?: RawEip1193WithEvents;
     relayerSDK?: {
       initSDK?: () => Promise<void>;
       createInstance?: (config: unknown) => Promise<ZamaRelayerInstance>;
@@ -122,12 +121,14 @@ declare global {
   }
 }
 
+const ZERO_BYTES32 = '0x0000000000000000000000000000000000000000000000000000000000000000';
+
 /**
- * Universal EVM Wallet + Live Ethereum Sepolia + ERC-7984 + Zama Relayer SDK Client.
- * Supports EIP-6963 multi-injected wallets, legacy injected wallets, and WalletConnect v2 QR/deep links.
+ * Official Reown AppKit (WalletConnect v2 + EIP-6963) + Ethereum Sepolia + Official Zama ERC-7984 Client.
  */
 export class SepoliaFHEClient {
   public readonly discovery = new WalletDiscovery();
+  public appKit: ReturnType<typeof createAppKit> | null = null;
 
   public rawProvider: RawEip1193WithEvents | null = null;
   public provider: BrowserProvider | null = null;
@@ -137,22 +138,17 @@ export class SepoliaFHEClient {
   public chainId: number | null = null;
 
   public contractAddress: string = '';
-  public vaultAddress: string = '';
   public contract: Contract | null = null;
-  public vaultContract: Contract | null = null;
   public relayer: ZamaRelayerInstance | null = null;
   public iface = new Interface(DEADLOCK_ABI);
-  public vaultIface = new Interface(VAULT_ABI);
 
   public tokenBalances: Record<ConfidentialTokenSymbol, TokenBalanceEntry>;
-  private wcProvider: RawEip1193WithEvents | null = null;
   private onAccountOrChainChanged?: () => void;
 
   constructor() {
     this.contractAddress = this.resolveInitialAddress('contract', 'VITE_DEADLOCK_ADDRESS', CONTRACT_STORAGE_KEY, DEFAULT_DEADLOCK_ADDRESS);
-    this.vaultAddress = this.resolveInitialAddress('vault', 'VITE_VAULT_ADDRESS', VAULT_STORAGE_KEY, '');
 
-    // Initialize empty on-chain ERC-7984 balance entries — zero fake handles until connected on Sepolia
+    // Zero fake handles — real on-chain ERC-7984 handles are loaded from official Zama Sepolia wrappers on connect
     this.tokenBalances = {
       cUSDT: { symbol: 'cUSDT', handle: '', decryptedBalance: null, isDecrypted: false },
       cUSDC: { symbol: 'cUSDC', handle: '', decryptedBalance: null, isDecrypted: false },
@@ -161,6 +157,111 @@ export class SepoliaFHEClient {
     };
 
     this.discovery.start();
+    this.initAppKit();
+  }
+
+  private initAppKit(): void {
+    if (typeof window === 'undefined' || this.appKit) return;
+    try {
+      const projectId = this.getWalletConnectProjectId();
+      this.appKit = createAppKit({
+        adapters: [new EthersAdapter()],
+        networks: [sepolia],
+        defaultNetwork: sepolia,
+        projectId,
+        metadata: {
+          name: 'DEADLOCK',
+          description: 'Confidential Buckshot Roulette on Zama FHEVM (Ethereum Sepolia)',
+          url: window.location.origin,
+          icons: [],
+        },
+        features: {
+          analytics: false,
+          email: false,
+          socials: false,
+        },
+        themeMode: 'dark',
+        themeVariables: {
+          '--w3m-accent': '#e2a246',
+          '--w3m-color-mix': '#14120e',
+          '--w3m-color-mix-strength': 20,
+          '--w3m-border-radius-master': '2px',
+        },
+      });
+
+      this.appKit.subscribeProviders((state) => {
+        const eip155 = state?.eip155 as RawEip1193WithEvents | undefined;
+        if (eip155 && eip155 !== this.rawProvider) {
+          void this.syncFromAppKitProvider(eip155);
+        } else if (!eip155 && this.walletAddress) {
+          void this.clearLocalSession();
+        }
+      });
+
+      this.appKit.subscribeAccount((account) => {
+        if (!account.isConnected && this.walletAddress) {
+          void this.clearLocalSession();
+        } else if (account.isConnected && account.address) {
+          const prov = this.appKit?.getWalletProvider() as RawEip1193WithEvents | undefined;
+          if (prov) {
+            void this.syncFromAppKitProvider(prov);
+          }
+        }
+      });
+    } catch {
+      // Fallback gracefully if AppKit cannot initialize in a restricted environment
+    }
+  }
+
+  public async openWalletKitModal(): Promise<void> {
+    if (this.appKit) {
+      await this.appKit.open();
+      return;
+    }
+    throw new Error('WalletConnect AppKit unavailable.');
+  }
+
+  private async syncFromAppKitProvider(raw: RawEip1193WithEvents): Promise<void> {
+    try {
+      this.rawProvider = raw;
+      this.provider = new BrowserProvider(raw);
+      const accounts = (await this.provider.send('eth_accounts', [])) as string[];
+      if (!accounts || accounts.length === 0) return;
+
+      this.signer = await this.provider.getSigner();
+      this.walletAddress = await this.signer.getAddress();
+      const net = await this.provider.getNetwork();
+      this.chainId = Number(net.chainId);
+
+      const walletInfo = this.appKit?.getWalletInfo();
+      this.activeWalletName = walletInfo?.name || 'EVM Wallet';
+
+      if (/^0x[a-fA-F0-9]{40}$/.test(this.contractAddress)) {
+        this.contract = new Contract(this.contractAddress, DEADLOCK_ABI, this.signer);
+      }
+      this.attachProviderListeners(raw);
+      await this.initRelayerSDK();
+      await this.refreshConfidentialBalanceHandles();
+      this.onAccountOrChainChanged?.();
+    } catch {
+      // ignore transient provider sync error
+    }
+  }
+
+  private clearLocalSession(): void {
+    this.rawProvider = null;
+    this.provider = null;
+    this.signer = null;
+    this.walletAddress = null;
+    this.chainId = null;
+    this.contract = null;
+    this.activeWalletName = 'Not Connected';
+    for (const cfg of CONFIDENTIAL_TOKEN_LIST) {
+      this.tokenBalances[cfg.symbol].handle = '';
+      this.tokenBalances[cfg.symbol].isDecrypted = false;
+      this.tokenBalances[cfg.symbol].decryptedBalance = null;
+    }
+    this.onAccountOrChainChanged?.();
   }
 
   public setOnAccountOrChainChanged(cb: () => void): void {
@@ -212,21 +313,6 @@ export class SepoliaFHEClient {
     return true;
   }
 
-  public setVaultAddress(addr: string): boolean {
-    const clean = addr.trim();
-    if (!/^0x[a-fA-F0-9]{40}$/.test(clean)) return false;
-    this.vaultAddress = clean;
-    try {
-      localStorage.setItem(VAULT_STORAGE_KEY, clean);
-    } catch {
-      // ignore
-    }
-    if (this.signer) {
-      this.vaultContract = new Contract(this.vaultAddress, VAULT_ABI, this.signer);
-    }
-    return true;
-  }
-
   public get isConnected(): boolean {
     return Boolean(this.signer && this.walletAddress);
   }
@@ -245,68 +331,30 @@ export class SepoliaFHEClient {
   }
 
   public getShortAddress(): string {
-    if (!this.walletAddress) return 'NO WALLET';
+    if (!this.walletAddress) return 'CONNECT WALLET';
     return `${this.walletAddress.slice(0, 6)}...${this.walletAddress.slice(-4)}`;
   }
 
   public getNetworkLabel(): string {
     if (!this.isConnected) return 'DISCONNECTED';
-    if (this.chainId === SEPOLIA_CHAIN_ID) return 'SEPOLIA (11155111)';
-    if (this.chainId === 1) return 'ETHEREUM MAINNET';
-    return `CHAIN ${this.chainId ?? '?'}`;
+    if (this.chainId === SEPOLIA_CHAIN_ID) return 'Ethereum Sepolia';
+    if (this.chainId === 1) return 'Ethereum Mainnet';
+    return `Chain ${this.chainId ?? '?'}`;
   }
 
-  /**
-   * Connects to any EIP-6963 or injected wallet provider.
-   */
   public async connectInjectedWallet(wallet: DiscoveredWallet): Promise<WalletConnectionSummary> {
     return this.connectWithRawProvider(wallet.provider as RawEip1193WithEvents, wallet.name);
   }
 
-  /**
-   * Backwards-compatible default wallet connection (picks first EIP-6963 wallet or window.ethereum).
-   */
   public async connectWallet(): Promise<WalletConnectionSummary> {
     const discovered = this.discovery.refresh();
     if (discovered.length > 0) {
       return this.connectInjectedWallet(discovered[0]);
     }
     if (window.ethereum) {
-      return this.connectWithRawProvider(window.ethereum, 'Browser EVM Wallet');
+      return this.connectWithRawProvider(window.ethereum as unknown as RawEip1193WithEvents, 'Browser EVM Wallet');
     }
-    throw new Error('No browser wallet detected. Use WalletConnect QR or install MetaMask, Rabby, Coinbase, or Phantom.');
-  }
-
-  /**
-   * Connects via WalletConnect v2 with live URI callback for DEADLOCK's dark aged-amber QR & mobile deep links.
-   */
-  public async connectWalletConnect(onDisplayUri: (uri: string) => void): Promise<WalletConnectionSummary> {
-    const { EthereumProvider } = await import('@walletconnect/ethereum-provider');
-    const projectId = this.getWalletConnectProjectId();
-
-    const wc = await EthereumProvider.init({
-      projectId,
-      chains: [SEPOLIA_CHAIN_ID],
-      optionalChains: [SEPOLIA_CHAIN_ID, 1],
-      showQrModal: false,
-      rpcMap: {
-        [SEPOLIA_CHAIN_ID]: 'https://ethereum-sepolia-rpc.publicnode.com',
-      },
-      metadata: {
-        name: 'DEADLOCK — Confidential Buckshot Roulette',
-        description: 'Confidential Buckshot Roulette on Zama Protocol (FHEVM · Ethereum Sepolia)',
-        url: typeof window !== 'undefined' ? window.location.origin : 'https://deadlock.zama.org',
-        icons: [],
-      },
-    });
-
-    wc.on('display_uri', (uri: string) => {
-      onDisplayUri(uri);
-    });
-
-    this.wcProvider = wc as unknown as RawEip1193WithEvents;
-    await wc.enable();
-    return this.connectWithRawProvider(this.wcProvider, 'WalletConnect v2');
+    throw new Error('No injected browser wallet found. Use Reown AppKit / WalletConnect.');
   }
 
   private async connectWithRawProvider(
@@ -322,12 +370,11 @@ export class SepoliaFHEClient {
     const net = await this.provider.getNetwork();
     this.chainId = Number(net.chainId);
 
-    // Attempt automatic switch to Ethereum Sepolia (11155111)
     if (this.chainId !== SEPOLIA_CHAIN_ID) {
       try {
         await this.switchToSepolia();
       } catch {
-        // Keep connected so user can click one-click "SWITCH TO SEPOLIA" button in UI
+        // User can switch via UI
       }
     }
 
@@ -337,11 +384,14 @@ export class SepoliaFHEClient {
     const updatedNet = await this.provider.getNetwork();
     this.chainId = Number(updatedNet.chainId);
 
-    this.bindContracts();
+    if (/^0x[a-fA-F0-9]{40}$/.test(this.contractAddress)) {
+      this.contract = new Contract(this.contractAddress, DEADLOCK_ABI, this.signer);
+    }
     this.attachProviderListeners(raw);
 
     const relayerReady = await this.initRelayerSDK();
     await this.refreshConfidentialBalanceHandles();
+    this.onAccountOrChainChanged?.();
 
     return {
       address: this.walletAddress,
@@ -352,27 +402,19 @@ export class SepoliaFHEClient {
     };
   }
 
-  private bindContracts(): void {
-    if (!this.signer) return;
-    if (/^0x[a-fA-F0-9]{40}$/.test(this.contractAddress)) {
-      this.contract = new Contract(this.contractAddress, DEADLOCK_ABI, this.signer);
-    }
-    if (/^0x[a-fA-F0-9]{40}$/.test(this.vaultAddress)) {
-      this.vaultContract = new Contract(this.vaultAddress, VAULT_ABI, this.signer);
-    }
-  }
-
   private attachProviderListeners(raw: RawEip1193WithEvents): void {
     if (!raw.on) return;
     raw.on('accountsChanged', async (accounts: unknown) => {
       const list = Array.isArray(accounts) ? accounts : [];
       if (list.length === 0) {
-        await this.disconnect();
+        this.clearLocalSession();
       } else if (this.rawProvider) {
         this.provider = new BrowserProvider(this.rawProvider);
         this.signer = await this.provider.getSigner();
         this.walletAddress = await this.signer.getAddress();
-        this.bindContracts();
+        if (/^0x[a-fA-F0-9]{40}$/.test(this.contractAddress)) {
+          this.contract = new Contract(this.contractAddress, DEADLOCK_ABI, this.signer);
+        }
         await this.refreshConfidentialBalanceHandles();
         this.onAccountOrChainChanged?.();
       }
@@ -386,7 +428,10 @@ export class SepoliaFHEClient {
       if (this.rawProvider && this.walletAddress) {
         this.provider = new BrowserProvider(this.rawProvider);
         this.signer = await this.provider.getSigner();
-        this.bindContracts();
+        if (/^0x[a-fA-F0-9]{40}$/.test(this.contractAddress)) {
+          this.contract = new Contract(this.contractAddress, DEADLOCK_ABI, this.signer);
+        }
+        await this.refreshConfidentialBalanceHandles();
       }
       this.onAccountOrChainChanged?.();
     });
@@ -401,7 +446,6 @@ export class SepoliaFHEClient {
       });
     } catch (err: unknown) {
       const code = (err as { code?: number })?.code;
-      // 4902: chain not added yet -> add Ethereum Sepolia automatically
       if (code === 4902) {
         await this.rawProvider.request({
           method: 'wallet_addEthereumChain',
@@ -424,7 +468,10 @@ export class SepoliaFHEClient {
     this.chainId = Number(net.chainId);
     if (this.walletAddress) {
       this.signer = await this.provider.getSigner();
-      this.bindContracts();
+      if (/^0x[a-fA-F0-9]{40}$/.test(this.contractAddress)) {
+        this.contract = new Contract(this.contractAddress, DEADLOCK_ABI, this.signer);
+      }
+      await this.refreshConfidentialBalanceHandles();
     }
     this.onAccountOrChainChanged?.();
     return this.isSepolia;
@@ -432,26 +479,11 @@ export class SepoliaFHEClient {
 
   public async disconnect(): Promise<void> {
     try {
-      if (this.wcProvider?.disconnect) {
-        await this.wcProvider.disconnect();
-      }
+      await this.appKit?.disconnect();
     } catch {
-      // ignore disconnect errors
+      // ignore
     }
-    this.wcProvider = null;
-    this.rawProvider = null;
-    this.provider = null;
-    this.signer = null;
-    this.walletAddress = null;
-    this.chainId = null;
-    this.contract = null;
-    this.vaultContract = null;
-    this.activeWalletName = 'Not Connected';
-    for (const cfg of CONFIDENTIAL_TOKEN_LIST) {
-      this.tokenBalances[cfg.symbol].isDecrypted = false;
-      this.tokenBalances[cfg.symbol].decryptedBalance = null;
-    }
-    this.onAccountOrChainChanged?.();
+    this.clearLocalSession();
   }
 
   public async initRelayerSDK(): Promise<boolean> {
@@ -463,93 +495,131 @@ export class SepoliaFHEClient {
         return true;
       }
     } catch {
-      // Relayer SDK unavailable offline; contract calls still work on-chain
+      // Relayer SDK unavailable offline
     }
     return false;
   }
 
   /**
-   * Fetches encrypted euint64 handles from DeadlockConfidentialVault (or preserves local sim handles).
+   * Reads real on-chain ERC-7984 euint64 balance handles from Zama's official Sepolia wrapper contracts.
    */
   public async refreshConfidentialBalanceHandles(): Promise<void> {
-    if (this.vaultContract && this.walletAddress && this.isSepolia) {
-      try {
-        const handles: string[] = Array.from(await this.vaultContract.getAllBalanceHandles(this.walletAddress));
-        CONFIDENTIAL_TOKEN_LIST.forEach((cfg, idx) => {
-          const h = handles[idx];
-          if (h && h !== '0x0000000000000000000000000000000000000000000000000000000000000000') {
-            this.tokenBalances[cfg.symbol].handle = h;
-          }
-        });
-      } catch {
-        // Vault not deployed at address or RPC busy; keep local handles
-      }
-    }
+    if (!this.provider || !this.walletAddress || !this.isSepolia) return;
+    await Promise.all(
+      CONFIDENTIAL_TOKEN_LIST.map(async (cfg) => {
+        try {
+          const wrapper = new Contract(cfg.wrapperAddress, ERC7984_WRAPPER_ABI, this.provider);
+          const h = String(await wrapper.confidentialBalanceOf(this.walletAddress));
+          this.tokenBalances[cfg.symbol].handle = h && h !== ZERO_BYTES32 ? h : '';
+        } catch {
+          this.tokenBalances[cfg.symbol].handle = '';
+        }
+      })
+    );
   }
 
   /**
-   * Holder-only private balance decryption via EIP-712 userDecrypt (live Sepolia) or local EIP-712 simulation.
+   * Real EIP-712 holder-only balance decryption across Zama's official Sepolia ERC-7984 wrappers.
    */
-  public async decryptConfidentialBalances(isSimFallback = false): Promise<Record<ConfidentialTokenSymbol, TokenBalanceEntry>> {
-    if (
-      !isSimFallback &&
-      this.vaultContract &&
-      this.signer &&
-      this.walletAddress &&
-      this.relayer?.generateKeypair &&
-      this.relayer?.createEIP712 &&
-      this.relayer?.userDecrypt
-    ) {
-      const handlesToDecrypt = CONFIDENTIAL_TOKEN_LIST.map((cfg) => ({
+  public async decryptConfidentialBalances(): Promise<Record<ConfidentialTokenSymbol, TokenBalanceEntry>> {
+    if (!this.signer || !this.walletAddress || !this.isSepolia) {
+      throw new Error('Connect your wallet on Ethereum Sepolia (11155111) first.');
+    }
+    await this.refreshConfidentialBalanceHandles();
+
+    const activeItems = CONFIDENTIAL_TOKEN_LIST
+      .filter((cfg) => Boolean(this.tokenBalances[cfg.symbol].handle))
+      .map((cfg) => ({
+        cfg,
         handle: this.tokenBalances[cfg.symbol].handle,
-        contractAddress: this.vaultAddress,
+        contractAddress: cfg.wrapperAddress,
       }));
-      const kp = this.relayer.generateKeypair();
-      const startTs = Math.floor(Date.now() / 1000).toString();
-      const durationDays = '1';
-      const eip712 = this.relayer.createEIP712(kp.publicKey, [this.vaultAddress], startTs, durationDays);
-      const typesWithoutDomain = { ...eip712.types };
-      delete (typesWithoutDomain as Record<string, unknown>).EIP712Domain;
-      const sig = await this.signer.signTypedData(
-        eip712.domain as import('ethers').TypedDataDomain,
-        typesWithoutDomain as Record<string, import('ethers').TypedDataField[]>,
-        eip712.message
-      );
-      const decrypted = await this.relayer.userDecrypt(
-        handlesToDecrypt,
-        kp.privateKey,
-        kp.publicKey,
-        sig.replace(/^0x/, ''),
-        [this.vaultAddress],
-        this.walletAddress,
-        startTs,
-        durationDays
-      );
+
+    if (activeItems.length === 0) {
       for (const cfg of CONFIDENTIAL_TOKEN_LIST) {
-        const entry = this.tokenBalances[cfg.symbol];
-        const raw = decrypted[entry.handle];
-        const numeric = raw !== undefined ? Number(BigInt(raw)) / 10 ** cfg.decimals : 0;
-        entry.decryptedBalance = numeric;
-        entry.isDecrypted = true;
+        this.tokenBalances[cfg.symbol].decryptedBalance = 0;
+        this.tokenBalances[cfg.symbol].isDecrypted = true;
       }
       return this.tokenBalances;
     }
 
-    throw new Error('Connect a Sepolia wallet with a deployed ERC-7984 Vault and Zama Relayer SDK to decrypt real on-chain balances.');
+    if (!this.relayer?.generateKeypair || !this.relayer?.createEIP712 || !this.relayer?.userDecrypt) {
+      throw new Error('Zama Relayer SDK not loaded for EIP-712 userDecrypt.');
+    }
+
+    const contractAddrs = Array.from(new Set(activeItems.map((i) => i.contractAddress)));
+    const kp = this.relayer.generateKeypair();
+    const startTs = Math.floor(Date.now() / 1000).toString();
+    const durationDays = '1';
+    const eip712 = this.relayer.createEIP712(kp.publicKey, contractAddrs, startTs, durationDays);
+    const typesWithoutDomain = { ...eip712.types };
+    delete (typesWithoutDomain as Record<string, unknown>).EIP712Domain;
+    const sig = await this.signer.signTypedData(
+      eip712.domain as import('ethers').TypedDataDomain,
+      typesWithoutDomain as Record<string, import('ethers').TypedDataField[]>,
+      eip712.message
+    );
+    const decrypted = await this.relayer.userDecrypt(
+      activeItems.map((i) => ({ handle: i.handle, contractAddress: i.contractAddress })),
+      kp.privateKey,
+      kp.publicKey,
+      sig.replace(/^0x/, ''),
+      contractAddrs,
+      this.walletAddress,
+      startTs,
+      durationDays
+    );
+
+    for (const cfg of CONFIDENTIAL_TOKEN_LIST) {
+      const entry = this.tokenBalances[cfg.symbol];
+      if (!entry.handle) {
+        entry.decryptedBalance = 0;
+        entry.isDecrypted = true;
+      } else {
+        const raw = decrypted[entry.handle];
+        entry.decryptedBalance = raw !== undefined ? Number(BigInt(raw)) / 10 ** cfg.decimals : 0;
+        entry.isDecrypted = true;
+      }
+    }
+    return this.tokenBalances;
   }
 
-  public async claimConfidentialFaucet(symbol: ConfidentialTokenSymbol): Promise<{ handle: string; txHash: string }> {
+  /**
+   * Real on-chain Zama Sepolia Testnet Faucet:
+   * 1. Calls official Zama public testnet mint(wallet, amount) on underlying ERC-20
+   * 2. Approves official Zama ERC-7984 Confidential Wrapper
+   * 3. Calls wrapper.wrap(wallet, amount) to shield into real encrypted euint64 balance!
+   */
+  public async claimConfidentialFaucet(
+    symbol: ConfidentialTokenSymbol,
+    onStep?: (step: string) => void
+  ): Promise<{ handle: string; txHash: string }> {
     const cfg = CONFIDENTIAL_TOKENS[symbol];
-    if (!this.isConnected || !this.isSepolia) {
-      throw new Error('Connect your EVM wallet on Ethereum Sepolia (11155111) first.');
+    if (!this.signer || !this.walletAddress || !this.isSepolia) {
+      throw new Error('Connect your wallet on Ethereum Sepolia (11155111) first.');
     }
-    if (!this.vaultContract) {
-      throw new Error('ERC-7984 Vault contract is not deployed/configured on Sepolia yet.');
+
+    const underlying = new Contract(cfg.underlyingAddress, ERC20_MINTABLE_ABI, this.signer);
+    const wrapper = new Contract(cfg.wrapperAddress, ERC7984_WRAPPER_ABI, this.signer);
+    const amountRaw = parseUnits(String(cfg.faucetAmount), cfg.underlyingDecimals);
+
+    onStep?.('1/3 Minting...');
+    const mintTx = await underlying.mint(this.walletAddress, amountRaw);
+    await mintTx.wait();
+
+    onStep?.('2/3 Approving...');
+    const currentAllowance: bigint = await underlying.allowance(this.walletAddress, cfg.wrapperAddress);
+    if (currentAllowance < amountRaw) {
+      const appTx = await underlying.approve(cfg.wrapperAddress, amountRaw);
+      await appTx.wait();
     }
-    const tx = await this.vaultContract.requestFaucet(cfg.id);
-    const receipt = await tx.wait();
+
+    onStep?.('3/3 Shielding...');
+    const wrapTx = await wrapper.wrap(this.walletAddress, amountRaw);
+    const wrapReceipt = await wrapTx.wait();
+
     await this.refreshConfidentialBalanceHandles();
-    return { handle: this.tokenBalances[symbol].handle, txHash: receipt.hash };
+    return { handle: this.tokenBalances[symbol].handle, txHash: wrapReceipt.hash };
   }
 
   // ==================== DEADLOCK.SOL LIVE ON-CHAIN METHODS ====================
@@ -805,7 +875,6 @@ export class SepoliaFHEClient {
       }
     }
     if (!handle) {
-      // Fallback: check state.pendingHandle
       const st = await this.getGameStateOnChain(gameId);
       handle = st.pendingHandle;
     }
