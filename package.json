@@ -1,0 +1,33 @@
+{
+  "name": "deadlock-zama-s5",
+  "version": "1.0.0",
+  "description": "DEADLOCK — Confidential Buckshot Roulette on Zama Protocol (FHEVM) for Season 5",
+  "scripts": {
+    "compile": "hardhat compile",
+    "compile:sepolia": "hardhat clean && hardhat compile --network sepolia",
+    "test": "hardhat test --network hardhat",
+    "deploy:local": "hardhat deploy --network localhost",
+    "deploy:sepolia": "hardhat deploy --network sepolia",
+    "check:sepolia": "hardhat fhevm check-fhevm-compatibility --network sepolia --address"
+  },
+  "dependencies": {
+    "@fhevm/solidity": "^0.11.1",
+    "@zama-fhe/relayer-sdk": "^0.4.5"
+  },
+  "devDependencies": {
+    "@fhevm/hardhat-plugin": "^0.4.2",
+    "@fhevm/mock-utils": "^0.4.2",
+    "@nomicfoundation/hardhat-chai-matchers": "^2.0.0",
+    "@nomicfoundation/hardhat-ethers": "^3.0.0",
+    "@nomicfoundation/hardhat-toolbox": "^5.0.0",
+    "@types/chai": "^4.3.16",
+    "@types/mocha": "^10.0.7",
+    "@types/node": "^20.14.0",
+    "chai": "^4.4.1",
+    "ethers": "^6.13.0",
+    "hardhat": "^2.22.10",
+    "hardhat-deploy": "^0.12.4",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.5.0"
+  }
+}

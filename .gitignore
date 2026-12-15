@@ -1,0 +1,31 @@
+# Agent metadata (never commit)
+.agents/
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Dependencies
+node_modules/
+frontend/node_modules/
+
+# Hardhat / FHEVM build artifacts
+artifacts/
+cache/
+fhevmTemp/
+typechain-types/
+coverage/
+
+# Frontend build & Vercel
+frontend/dist/
+dist/
+.vercel/
+
+# Logs & OS
+*.log
+npm-debug.log*
+.DS_Store
+PROJECT.md

@@ -1,0 +1,75 @@
+{
+  "contractAddress": "0x418BDB683Bfc9107E699339162Ad39e53Ed70127",
+  "deployer": "0xD21D0E3c577C5F837db73DE4B0183DdC5CF99d0A",
+  "network": "Ethereum Sepolia (11155111)",
+  "timestamp": "2026-12-15T11:28:21.466Z",
+  "steps": [
+    {
+      "step": "1. Solo Game Start & 4-Layer FHE Butterfly Shuffle",
+      "method": "startGame()",
+      "txHash": "0x9e44e50d0b6ff9874d29985e8a721f05faa0367f76733d81a242fb2ae145a697",
+      "blockNumber": 12342525,
+      "gasUsed": "1899801",
+      "gameId": "1",
+      "chamberComposition": {
+        "chamberSize": 4,
+        "liveCount": 2,
+        "blankCount": 2
+      },
+      "encryptedHandles": [
+        "0x8543f8cfce7cc497ff3836fccce435fdef2c7c3311ff0000000000aa36a70000",
+        "0x461b6fed3c8d644e9ff1262cae74cbdd9aba55ec31ff0000000000aa36a70000",
+        "0x8ef236df6b360f736cd0d2b1ad746b20c17d638befff0000000000aa36a70000",
+        "0xd87ac70086220f750eaf4c42b3510b151995cc1509ff0000000000aa36a70000"
+      ]
+    },
+    {
+      "step": "2. Shoot Dealer & Request Public KMS Decryption",
+      "method": "shootDealer(1)",
+      "txHash": "0xcbdc4959fb4ed790378ed6a6d018056c98384068a6d179bd3794c38f49b48607",
+      "blockNumber": 12342526,
+      "gasUsed": "288082",
+      "pendingHandle": "0x8543f8cfce7cc497ff3836fccce435fdef2c7c3311ff0000000000aa36a70000"
+    },
+    {
+      "step": "4. 2-Player PvP Lobby Creation & Discovery",
+      "method": "createPvPGame() + getOpenLobbies()",
+      "txHash": "0x78c91798330a789a39c6650f17c93278dd63d01d78f434ffb3b4376bf3c6163e",
+      "blockNumber": 12342527,
+      "gasUsed": "592661",
+      "pvpGameId": "2",
+      "openLobbiesObserved": [
+        "2"
+      ]
+    },
+    {
+      "step": "5. 2-Player PvP Lobby Cancellation",
+      "method": "cancelPvPLobby(2)",
+      "txHash": "0xda50ae48abc561711863383f761b75f1ceff900cdb8e5ffe63e5f2fe202ced3e",
+      "blockNumber": 12342528,
+      "gasUsed": "46196",
+      "openLobbiesAfter": []
+    },
+    {
+      "step": "3. Zama KMS Public Decryption & On-Chain FHE.checkSignatures() Verification",
+      "method": "resolveAction(1, false, abiEncodedClearValues, decryptionProof)",
+      "txHash": "0x4b06ec57a451a8cbe7e0e1d603f4c7d7a4b7463b7e16fcfa76a5ce886d991f65",
+      "blockNumber": 12342546,
+      "gasUsed": "485890",
+      "decryptedHandle": "0x8543f8cfce7cc497ff3836fccce435fdef2c7c3311ff0000000000aa36a70000",
+      "decryptedResult": "BLANK (BLUE)",
+      "abiEncodedClearValues": "0x0000000000000000000000000000000000000000000000000000000000000000",
+      "decryptionProofPreview": "0x07d96411c18cff75a73e9c5cc186016113c8ea491ead0ab55ad75ddcb4039895...",
+      "updatedState": {
+        "playerHP": 2,
+        "dealerHP": 2,
+        "cursor": 1,
+        "liveRemaining": 2,
+        "blankRemaining": 1,
+        "phase": 3
+      }
+    }
+  ],
+  "ethSpentE2E": "0.000144140830234574",
+  "walletBalanceRemaining": "0.348730202045519125"
+}

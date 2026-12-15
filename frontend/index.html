@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>DEADLOCK — Confidential Buckshot Roulette</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600;700&family=Stardos+Stencil:wght@700&display=swap" rel="stylesheet" />
+</head>
+<body>
+  <div id="webgl-mount"></div>
+
+  <!-- Subtle minimal diegetic crosshair -->
+  <div id="crosshair"></div>
+
+  <!-- Minimal top strip (in-game HUD) -->
+  <header id="top-bar" class="hidden">
+    <div class="top-left">
+      <span class="brand-mark">DEADLOCK</span>
+      <span class="sep">/</span>
+      <span id="hud-mode-badge" class="mode-badge">VS DEALER</span>
+      <span class="sep">/</span>
+      <span id="hud-round">ROUND I</span>
+      <span class="sep">/</span>
+      <span id="hud-phase" class="phase-tag">YOUR TURN</span>
+    </div>
+    <div class="top-right">
+      <button id="btn-wallet-top" class="chip-btn wallet-chip" title="Universal EVM Wallet & ERC-7984 Confidential Chips">
+        <img id="img-hud-token" class="pixel-icon-xs" alt="" />
+        <span id="hud-wallet-label">CONNECT WALLET</span>
+      </button>
+      <button id="btn-audit-top" class="chip-btn" title="Open Fairness Audit [TAB]">
+        <span class="dot-green"></span>
+        <span id="hud-network">FHEVM LOCAL SIM</span>
+      </button>
+      <button id="btn-mute" class="chip-btn" title="Toggle Audio">SFX ON</button>
+      <button id="btn-exit-hub" class="chip-btn" title="Return to Title Screen">MENU</button>
+    </div>
+  </header>
+
+  <!-- MINIMAL CINEMATIC TITLE SCREEN (Exact Style 1) -->
+  <section id="landing-hub" class="title-screen">
+    <img id="img-title-bg" class="title-bg-img" alt="" />
+    <div class="title-vignette"></div>
+
+    <button id="btn-hub-wallet" class="hub-wallet-chip" title="Connect EVM Wallet & Inspect ERC-7984 Confidential Chips">
+      <img id="img-hub-token" class="pixel-icon-sm" alt="" />
+      <span id="hub-wallet-text">WALLET · cUSDT</span>
+    </button>
+
+    <div class="title-content">
+      <!-- Authentic Distressed Industrial Stencil Wordmark matching Style 1 -->
+      <h1 class="title-logo" aria-label="DEADLOCK">
+        <svg class="title-logo-svg" viewBox="0 0 560 94" role="img" aria-label="DEADLOCK">
+          <defs>
+            <filter id="stencil-grit" x="-4%" y="-6%" width="108%" height="112%">
+              <feTurbulence type="fractalNoise" baseFrequency="0.65" numOctaves="2" seed="7" result="noise" />
+              <feDisplacementMap in="SourceGraphic" in2="noise" scale="1.4" xChannelSelector="R" yChannelSelector="G" />
+            </filter>
+            <mask id="stencil-cuts">
+              <rect x="0" y="0" width="560" height="94" fill="white" />
+              <!-- Authentic vertical military stencil bridge cuts on each letter -->
+              <rect x="27" y="6" width="5" height="82" fill="black" />
+              <rect x="97" y="6" width="5" height="82" fill="black" />
+              <rect x="171" y="6" width="5" height="82" fill="black" />
+              <rect x="241" y="6" width="5" height="82" fill="black" />
+              <rect x="307" y="6" width="5" height="82" fill="black" />
+              <rect x="377" y="6" width="5" height="82" fill="black" />
+              <rect x="447" y="6" width="5" height="82" fill="black" />
+              <rect x="513" y="6" width="5" height="82" fill="black" />
+            </mask>
+          </defs>
+          <text
+            x="2"
+            y="78"
+            fill="#e6dfd1"
+            filter="url(#stencil-grit)"
+            mask="url(#stencil-cuts)"
+            font-family="'Stardos Stencil', Impact, 'Arial Black', Georgia, serif"
+            font-size="88"
+            font-weight="900"
+            letter-spacing="4"
+          >DEADLOCK</text>
+        </svg>
+      </h1>
+      <p class="title-tagline">A high-stakes shotgun roulette of nerve, odds, and hidden shells.</p>
+
+      <nav class="title-menu" aria-label="Main Menu">
+        <button id="btn-enter-solo" class="title-menu-item active" data-menu-idx="0">
+          <span class="menu-arrow" aria-hidden="true">▸</span>
+          <span class="menu-label">VS THE DEALER</span>
+        </button>
+        <button id="btn-enter-pvp" class="title-menu-item" data-menu-idx="1">
+          <span class="menu-arrow" aria-hidden="true">▸</span>
+          <span class="menu-label">1v1 MULTIPLAYER</span>
+        </button>
+        <button id="btn-open-howto" class="title-menu-item" data-menu-idx="2">
+          <span class="menu-arrow" aria-hidden="true">▸</span>
+          <span class="menu-label">HOW TO PLAY</span>
+        </button>
+        <button id="btn-open-howitworks" class="title-menu-item" data-menu-idx="3">
+          <span class="menu-arrow" aria-hidden="true">▸</span>
+          <span class="menu-label">HOW IT WORKS</span>
+        </button>
+        <button id="hub-btn-audit" class="title-menu-item" data-menu-idx="4">
+          <span class="menu-arrow" aria-hidden="true">▸</span>
+          <span class="menu-label">FAIRNESS</span>
+        </button>
+      </nav>
+    </div>
+
+    <p class="title-disclaimer">This project is not audited, endorsed or operated by Zama. Use at your own risk.</p>
+    <button id="btn-zama-footer" class="title-footer-mark" title="Inspect Zama FHEVM Architecture & Sepolia Connection">
+      <img id="img-zama-footer-badge" class="pixel-icon-xs" alt="" />
+      <span>POWERED BY ZAMA</span>
+    </button>
+  </section>
+
+  <!-- STEP-BY-STEP VISUAL ONBOARDING: HOW TO PLAY (4 Focused Steps) -->
+  <div id="howto-modal" class="hidden">
+    <div class="onboard-window">
+      <div class="audit-header">
+        <div>
+          <div class="waiver-stamp" id="howto-step-kicker">STEP 01 / 04 · THE PHILOSOPHY</div>
+          <div class="audit-title" id="howto-step-title">WHAT IS DEADLOCK?</div>
+        </div>
+        <button id="btn-close-howto" class="audit-close">ESC / CLOSE</button>
+      </div>
+
+      <!-- Step 1: Premise & Philosophy -->
+      <div class="onboard-slide" data-step="0">
+        <div class="onboard-visual-banner">
+          <img id="img-howto-room" alt="The Underground Room" />
+          <div class="onboard-banner-caption">ONE SHOTGUN · HIDDEN SHELLS · ZERO TRUST</div>
+        </div>
+        <p class="onboard-copy">
+          <strong>DEADLOCK</strong> is a dark psychological tabletop duel inspired by Russian Roulette with a 12-gauge pump shotgun.
+          It isn't blind luck — it's a game of <strong>counting odds, reading risk, and nerve</strong>. Every trigger pull forces a choice:
+          fire at the other side of the table, or turn the barrel on yourself to gamble for an extra turn.
+        </p>
+      </div>
+
+      <!-- Step 2: Live vs Blank Shells -->
+      <div class="onboard-slide hidden" data-step="1">
+        <div class="onboard-shells-stage">
+          <div class="shell-explain-card live">
+            <img id="img-howto-live" alt="Live Red Shell" />
+            <strong>LIVE SHELL (RED)</strong>
+            <span>Deals 1 damage (2 with Handsaw). Costs a defibrillator charge.</span>
+          </div>
+          <div class="shell-explain-card blank">
+            <img id="img-howto-blank" alt="Blank Blue Shell" />
+            <strong>BLANK SHELL (BLUE)</strong>
+            <span>Harmless click. Shooting <em>yourself</em> with a Blank grants an extra turn!</span>
+          </div>
+        </div>
+        <p class="onboard-copy">
+          Before each magazine loads, the exact count of Red and Blue shells is revealed on the table — then they are shuffled completely blind into the shotgun.
+        </p>
+      </div>
+
+      <!-- Step 3: 5 Tactical Tools -->
+      <div class="onboard-slide hidden" data-step="2">
+        <div class="arsenal-row onboard-arsenal">
+          <div class="arsenal-item">
+            <img id="icon-item-mag" alt="Magnifying Glass" />
+            <div><strong>MAGNIFIER</strong><span>Privately peek at the next shell</span></div>
+          </div>
+          <div class="arsenal-item">
+            <img id="icon-item-soda" alt="Soda Can" />
+            <div><strong>SODA CAN</strong><span>Eject &amp; reveal current shell</span></div>
+          </div>
+          <div class="arsenal-item">
+            <img id="icon-item-saw" alt="Handsaw" />
+            <div><strong>HANDSAW</strong><span>Double damage on next live shot</span></div>
+          </div>
+          <div class="arsenal-item">
+            <img id="icon-item-cuffs" alt="Handcuffs" />
+            <div><strong>HANDCUFFS</strong><span>Skip opponent's next turn</span></div>
+          </div>
+          <div class="arsenal-item">
+            <img id="icon-item-med" alt="Medkit" />
+            <div><strong>MEDKIT</strong><span>Restore +1 charge</span></div>
+          </div>
+        </div>
+        <p class="onboard-copy">
+          Tools are dealt directly onto your side of the steel table. Click any tool before pulling the trigger to tilt the odds in your favor.
+        </p>
+      </div>
+
+      <!-- Step 4: Two Modes -->
+      <div class="onboard-slide hidden" data-step="3">
+        <div class="onboard-modes-row">
+          <div class="onboard-mode-box">
+            <span class="step-num">MODE 01</span>
+            <strong>VS THE DEALER</strong>
+            <p>Survive 3 escalating rounds with defibrillator revival. In Round 3 Sudden Death, healing locks when you drop to 2 charges.</p>
+          </div>
+          <div class="onboard-mode-box pvp">
+            <span class="step-num">MODE 02</span>
+            <strong>1v1 MULTIPLAYER</strong>
+            <p>1-click Quick Match or Room Code against another real player. When you use the Magnifying Glass, only <em>your</em> screen sees the shell.</p>
+          </div>
+        </div>
+        <p class="onboard-copy">
+          Ready to sit down? Choose <strong>VS THE DEALER</strong> or <strong>1v1 MULTIPLAYER</strong> from the main menu.
+        </p>
+      </div>
+
+      <div class="onboard-footer">
+        <button id="btn-howto-prev" class="btn-secondary" disabled>PREVIOUS</button>
+        <div class="onboard-dots" id="howto-dots">
+          <button class="onboard-dot active" data-dot="0" aria-label="Step 1"></button>
+          <button class="onboard-dot" data-dot="1" aria-label="Step 2"></button>
+          <button class="onboard-dot" data-dot="2" aria-label="Step 3"></button>
+          <button class="onboard-dot" data-dot="3" aria-label="Step 4"></button>
+        </div>
+        <button id="btn-howto-next" class="btn-primary">NEXT STEP</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- JUDGE-GRADE "HOW IT WORKS" MODAL (Zama FHEVM Architecture + Live Sepolia Wallet/Contract) -->
+  <div id="howitworks-modal" class="hidden">
+    <div class="hiw-window">
+      <div class="audit-header">
+        <div>
+          <div class="waiver-stamp">ZAMA DEVELOPER PROGRAM · SEASON 5</div>
+          <div class="audit-title">HOW IT WORKS — ZAMA FHEVM ARCHITECTURE</div>
+        </div>
+        <button id="btn-close-howitworks" class="audit-close">ESC / CLOSE</button>
+      </div>
+
+      <div class="hiw-body">
+        <p class="hiw-intro">
+          <strong>Why Zama Protocol?</strong> On a standard public blockchain, every smart contract storage slot is readable in the mempool — anyone could inspect which shotgun shell is Live and cheat.
+          <strong>DEADLOCK</strong> runs natively on <strong>Zama FHEVM</strong> (Ethereum Sepolia) so the entire chamber stays encrypted on-chain as <code>ebool[8]</code> while game logic executes homomorphically.
+        </p>
+
+        <div class="hiw-pillars">
+          <div class="hiw-pillar">
+            <span class="step-num">01 · ON-CHAIN RANDOMNESS</span>
+            <strong>4-Layer Butterfly Oblivious Shuffle</strong>
+            <p>
+              <code>Deadlock.sol</code> uses <code>FHE.randEbool()</code> and <code>FHE.select()</code> across 4 disjoint butterfly layers (~320k sequential HCU depth vs 5M limit) to hide shell order while preserving exact announced Live/Blank counts.
+            </p>
+          </div>
+          <div class="hiw-pillar">
+            <span class="step-num">02 · PRIVATE ACL PEEK</span>
+            <strong>EIP-712 Magnifying Glass</strong>
+            <p>
+              Using the Magnifying Glass calls <code>FHE.allow(chambers[cursor], msg.sender)</code>. Only the active player can decrypt that shell off-chain via Zama Relayer SDK — opponents and validators remain blind.
+            </p>
+          </div>
+          <div class="hiw-pillar">
+            <span class="step-num">03 · VERIFIABLE OUTCOMES</span>
+            <strong>KMS Public Decryption Proofs</strong>
+            <p>
+              Every shot or Soda eject calls <code>FHE.makePubliclyDecryptable()</code>, fetches the Zama KMS proof via <code>publicDecrypt()</code>, and verifies it on-chain via <code>FHE.checkSignatures()</code> before updating HP or turns.
+            </p>
+          </div>
+        </div>
+
+        <!-- Live Sepolia Wallet & Contract Config Panel -->
+        <div class="hiw-sepolia-box">
+          <div class="hiw-sepolia-top">
+            <div>
+              <div class="audit-section-label">LIVE SEPOLIA TESTNET CONNECTION (CHAIN ID: 11155111) · ERC-7984 READY</div>
+              <div id="sepolia-wallet-status" class="hiw-wallet-status">Wallet: Not connected · Mode: Local FHEVM Simulator</div>
+            </div>
+            <div class="hiw-wallet-actions">
+              <button id="btn-connect-sepolia" class="btn-primary">CONNECT WALLET (ALL EVM)</button>
+              <button id="btn-hiw-switch-sepolia" class="btn-secondary hidden">SWITCH TO SEPOLIA</button>
+            </div>
+          </div>
+          <div class="hiw-token-strip" id="hiw-token-strip"></div>
+          <div class="hiw-contract-row">
+            <input id="input-sepolia-contract" type="text" placeholder="Deadlock.sol Sepolia address (0x...)" spellcheck="false" />
+            <button id="btn-save-contract" class="btn-secondary">SET CONTRACT</button>
+            <button id="btn-hiw-open-audit" class="btn-secondary">FAIRNESS AUDIT</button>
+          </div>
+        </div>
+        <p class="modal-disclaimer">This project is not audited, endorsed or operated by Zama. Use at your own risk.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- 1v1 PVP MATCHMAKING LOBBY MODAL -->
+  <div id="pvp-lobby-overlay" class="hidden">
+    <div class="pvp-lobby-card">
+      <div class="pvp-lobby-header">
+        <div>
+          <div class="waiver-stamp">1v1 MULTIPLAYER · ENCRYPTED POT TABLES</div>
+          <h2 class="pvp-lobby-title">UNDERGROUND TABLES</h2>
+        </div>
+        <button id="btn-pvp-back" class="audit-close">BACK TO MENU</button>
+      </div>
+
+      <div id="pvp-browse-view">
+        <div class="pvp-wallet-bar">
+          <div class="pvp-wallet-info">
+            <span class="pvp-wallet-dot" id="pvp-wallet-dot"></span>
+            <span id="pvp-wallet-summary">Wallet: Local Sim · Click to connect EVM wallet</span>
+          </div>
+          <button id="btn-pvp-wallet" class="btn-secondary pvp-wallet-btn">WALLET / CHIPS</button>
+        </div>
+
+        <div class="pvp-callsign-inline">
+          <label for="hub-callsign-input">YOUR CALLSIGN:</label>
+          <input id="hub-callsign-input" type="text" maxlength="14" value="AGENT_01" spellcheck="false" />
+        </div>
+
+        <div class="stake-selector-box">
+          <div class="stake-selector-head">
+            <span class="audit-section-label">CONFIDENTIAL WAGER POT (ERC-7984 · euint64)</span>
+            <span id="pvp-stake-readout" class="stake-readout">25 cUSDT (ENCRYPTED)</span>
+          </div>
+          <div id="pvp-token-pills" class="token-pill-row"></div>
+          <div id="pvp-amount-pills" class="amount-pill-row"></div>
+        </div>
+
+        <div class="pvp-quick-row">
+          <button id="btn-pvp-quickmatch" class="btn-primary pvp-quick-btn">
+            QUICK MATCH — FIND OPPONENT
+          </button>
+          <button id="btn-pvp-create" class="btn-secondary">CREATE PRIVATE TABLE</button>
+        </div>
+
+        <div class="pvp-code-row">
+          <input id="pvp-code-input" type="text" maxlength="8" placeholder="ROOM CODE (E.G. DL-7F2A)" spellcheck="false" />
+          <button id="btn-pvp-join-code" class="btn-secondary">JOIN BY CODE</button>
+        </div>
+
+        <div class="pvp-tables-header">
+          <span class="audit-section-label">OPEN TABLES ON SITE</span>
+          <span id="pvp-tables-count" class="pvp-tables-count">0 OPEN</span>
+        </div>
+        <div id="pvp-tables-list" class="pvp-tables-list"></div>
+
+        <div class="pvp-tip">
+          In Local Sim mode, open a second tab to test instant 1v1 matchmaking &amp; private peeks live. On Sepolia, lobbies match directly on-chain.
+        </div>
+      </div>
+
+      <!-- Host Waiting View -->
+      <div id="pvp-waiting-view" class="hidden">
+        <div class="pvp-radar-wrap">
+          <div class="pvp-radar-ring"></div>
+          <div class="pvp-radar-core"></div>
+        </div>
+        <div class="pvp-waiting-kicker">TABLE OPEN · WAITING FOR OPPONENT</div>
+        <div class="pvp-room-code" id="pvp-waiting-code">DL-0000</div>
+        <p class="pvp-waiting-sub">
+          Any player on the site can click <strong>QUICK MATCH</strong> or <strong>SIT DOWN</strong> to join immediately, or share your invite link:
+        </p>
+        <div class="pvp-waiting-actions">
+          <button id="btn-pvp-copy-link" class="btn-primary">COPY INVITE LINK</button>
+          <button id="btn-pvp-cancel-wait" class="btn-secondary">CANCEL TABLE</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- UNIVERSAL EVM WALLET & ERC-7984 CONFIDENTIAL CHIPS MODAL -->
+  <div id="wallet-modal" class="hidden">
+    <div class="wallet-window">
+      <div class="audit-header">
+        <div>
+          <div class="waiver-stamp">EIP-6963 · WALLETCONNECT v2 · ERC-7984 VAULT</div>
+          <div class="audit-title">DEADLOCK WALLET &amp; CONFIDENTIAL CHIPS</div>
+        </div>
+        <button id="btn-close-wallet" class="audit-close">ESC / CLOSE</button>
+      </div>
+
+      <div class="wallet-status-banner">
+        <div>
+          <div class="wallet-status-main" id="wallet-modal-status">DISCONNECTED · LOCAL FHEVM SIMULATOR</div>
+          <div class="wallet-status-sub" id="wallet-modal-sub">Connect MetaMask, Rabby, Coinbase, Trust, Phantom, Brave, OKX, or any mobile wallet via QR.</div>
+        </div>
+        <div class="wallet-status-btns">
+          <button id="btn-wallet-switch-sepolia" class="btn-primary hidden">SWITCH TO SEPOLIA</button>
+          <button id="btn-wallet-disconnect" class="btn-secondary hidden">DISCONNECT</button>
+        </div>
+      </div>
+
+      <div class="wallet-section">
+        <div class="audit-section-label">DETECTED EVM WALLETS (EIP-6963) &amp; MOBILE CONNECT</div>
+        <div id="wallet-eip6963-list" class="wallet-provider-grid"></div>
+        <div class="wallet-wc-row">
+          <button id="btn-wallet-connect-wc" class="wallet-provider-btn wc-btn">
+            <span class="wallet-wc-badge">WC</span>
+            <span>
+              <strong>WALLETCONNECT v2 (QR &amp; MOBILE)</strong>
+              <small>Scan from MetaMask, Rabby, Trust, Rainbow, Coinbase, Phantom, OKX</small>
+            </span>
+          </button>
+        </div>
+        <div id="wallet-wc-qr-panel" class="wallet-wc-qr-panel hidden">
+          <div class="wc-qr-frame">
+            <canvas id="wallet-wc-qr-canvas" width="184" height="184"></canvas>
+          </div>
+          <div class="wc-qr-meta">
+            <div class="wc-qr-title">SCAN WITH ANY EVM MOBILE WALLET</div>
+            <div class="wc-qr-sub" id="wallet-wc-status">Generating encrypted WalletConnect v2 pairing URI...</div>
+            <div id="wallet-wc-deeplinks" class="wc-deeplink-row"></div>
+            <button id="btn-wc-copy-uri" class="btn-secondary" style="margin-top:8px;">COPY PAIRING URI</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="wallet-section">
+        <div class="wallet-tokens-head">
+          <span class="audit-section-label">ERC-7984 CONFIDENTIAL BALANCES (euint64 · HOLDER-ONLY)</span>
+          <button id="btn-decrypt-balances" class="btn-primary wallet-decrypt-btn">DECRYPT VIA EIP-712</button>
+        </div>
+        <div id="wallet-token-grid" class="wallet-token-grid"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Diegetic center-bottom hover & action whisper -->
+  <div id="diegetic-prompt" class="hidden">
+    <div id="prompt-title"></div>
+    <div id="prompt-sub"></div>
+  </div>
+
+  <!-- Aiming overlay -->
+  <div id="aim-bar" class="hidden">
+    <button id="btn-aim-dealer" class="aim-choice dealer-choice">
+      <span class="aim-key" id="aim-target-label">CLICK DEALER</span>
+      <span class="aim-desc" id="aim-target-desc">FIRE AT DEALER</span>
+    </button>
+    <button id="btn-aim-self" class="aim-choice self-choice">
+      <span class="aim-key">SHOOT SELF</span>
+      <span class="aim-desc">BLANK = EXTRA TURN</span>
+    </button>
+    <button id="btn-aim-cancel" class="aim-cancel">PUT DOWN</button>
+  </div>
+
+  <!-- Shell Load Sequence Banner -->
+  <div id="shell-banner" class="hidden">
+    <div class="shell-banner-title" id="shell-banner-title">CHAMBER LOADED — OBLIVIOUS FHE SHUFFLE</div>
+    <div class="shell-banner-counts" id="shell-banner-counts"></div>
+    <div class="shell-banner-sub" id="shell-banner-sub">4-Layer Disjoint Butterfly Network · ~320k Seq HCU · ebool[8]</div>
+  </div>
+
+  <!-- Private EIP-712 Peek Toast -->
+  <div id="peek-toast" class="hidden">
+    <div class="peek-badge">ZAMA EIP-712 PRIVATE DECRYPTION · ONLY YOU CAN SEE THIS</div>
+    <div class="peek-value" id="peek-value">LIVE ROUND</div>
+    <div class="peek-handle" id="peek-handle"></div>
+  </div>
+
+  <!-- Solo Liability Waiver Overlay -->
+  <div id="waiver-overlay" class="hidden">
+    <div class="waiver-card">
+      <div class="waiver-header">
+        <div class="waiver-stamp">VS THE DEALER · 3 ROUNDS</div>
+        <h1 class="waiver-title">DEADLOCK</h1>
+        <p class="waiver-subtitle">GENERAL RELEASE OF LIABILITY</p>
+      </div>
+
+      <div class="waiver-paper">
+        <div class="paper-heading">GENERAL RELEASE OF LIABILITY</div>
+        <p class="paper-body">
+          By signing below, you enter the underground room of your own free will. Every shell in the chamber
+          is shuffled blind and cryptographically sealed — neither you nor the Dealer can see what comes next.
+        </p>
+        <div class="paper-rules">
+          <span><strong>3 ROUNDS</strong> · Escalating Charges</span>
+          <span><strong>SELF + BLANK</strong> · Extra Turn</span>
+          <span><strong>5 TOOLS</strong> · Tap On Table</span>
+        </div>
+        <div class="waiver-stake-wrap">
+          <div class="waiver-stake-label">CONFIDENTIAL SURVIVAL BOUNTY STAKE (ERC-7984):</div>
+          <div id="waiver-token-pills" class="token-pill-row compact"></div>
+        </div>
+        <div class="sig-row">
+          <label for="player-name-input">SIGNATORY:</label>
+          <input id="player-name-input" type="text" maxlength="16" value="AGENT_01" spellcheck="false" />
+        </div>
+      </div>
+
+      <div class="waiver-actions">
+        <button id="btn-sign-waiver" class="btn-primary">SIGN WAIVER &amp; ENTER ROOM</button>
+        <div class="mode-row">
+          <button id="btn-mode-sim" class="mode-pill active">LOCAL FHEVM SIM</button>
+          <button id="btn-mode-sepolia" class="mode-pill">SEPOLIA TESTNET</button>
+          <button id="btn-waiver-back" class="mode-pill">BACK TO MENU</button>
+        </div>
+      </div>
+      <p class="modal-disclaimer waiver-disclaimer">This project is not audited, endorsed or operated by Zama. Use at your own risk.</p>
+    </div>
+  </div>
+
+  <!-- Zama FHE Fairness Audit & Network Modal -->
+  <div id="audit-modal" class="hidden">
+    <div class="audit-window">
+      <div class="audit-header">
+        <div>
+          <div class="audit-title">CRT-04 // ZAMA FHEVM FAIRNESS AUDIT</div>
+          <div class="audit-meta" id="audit-meta">Contract: Deadlock.sol · 4-Layer Butterfly Swap · ~320k / 5M Seq HCU</div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <div class="hub-net-toggle">
+            <button id="hub-net-sim" class="net-pill active">LOCAL SIM</button>
+            <button id="hub-net-sepolia" class="net-pill">SEPOLIA</button>
+          </div>
+          <button id="btn-close-audit" class="audit-close">ESC / CLOSE</button>
+        </div>
+      </div>
+      <div class="audit-body">
+        <div class="audit-section-label">ENCRYPTED CHAMBER CIPHERTEXTS (ebool[8])</div>
+        <div class="audit-table-wrap">
+          <table class="audit-table">
+            <thead>
+              <tr>
+                <th>SLOT</th>
+                <th>CIPHERTEXT HANDLE (bytes32)</th>
+                <th>FHE ACL / STATE</th>
+                <th>CLEARTEXT</th>
+              </tr>
+            </thead>
+            <tbody id="audit-chamber-rows"></tbody>
+          </table>
+        </div>
+        <div class="audit-section-label" style="margin-top:14px;">CRYPTOGRAPHIC EVENT &amp; PROOF LOG</div>
+        <div id="audit-log-list" class="audit-log-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- End of Round / Match Outcome Overlay -->
+  <div id="end-modal" class="hidden">
+    <div class="end-card">
+      <div class="end-kicker" id="end-kicker">ROUND COMPLETE</div>
+      <h2 class="end-title" id="end-title">YOU SURVIVED</h2>
+      <p class="end-desc" id="end-desc"></p>
+      <div class="end-actions">
+        <button id="btn-end-primary" class="btn-primary">NEXT ROUND</button>
+        <button id="btn-end-audit" class="btn-secondary">INSPECT FHE PROOF</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
