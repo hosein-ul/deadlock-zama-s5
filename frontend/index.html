@@ -6,7 +6,7 @@
   <title>DEADLOCK — Confidential Buckshot Roulette</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600;700&family=Stardos+Stencil:wght@700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600;700&family=Inter:wght@400;500;600;700&family=Stardos+Stencil:wght@700&display=swap" rel="stylesheet" />
 </head>
 <body>
   <div id="webgl-mount"></div>
@@ -362,58 +362,70 @@
     </div>
   </div>
 
-  <!-- UNIVERSAL EVM WALLET & ERC-7984 CONFIDENTIAL CHIPS MODAL -->
+  <!-- UNIVERSAL EVM WALLET MODAL (Clean Dark Matte UI) -->
   <div id="wallet-modal" class="hidden">
     <div class="wallet-window">
       <div class="wallet-header-clean">
-        <div>
-          <div class="wallet-kicker">ETHEREUM SEPOLIA · EVM WALLET</div>
-          <div class="audit-title">CONNECT WALLET</div>
-        </div>
+        <div class="wallet-title-text">Connect Wallet</div>
         <button id="btn-close-wallet" class="wallet-x-btn" aria-label="Close">✕</button>
       </div>
 
-      <div class="wallet-status-banner">
-        <div>
-          <div class="wallet-status-main" id="wallet-modal-status">NOT CONNECTED</div>
-          <div class="wallet-status-sub" id="wallet-modal-sub">Select a browser wallet or connect via WalletConnect v2.</div>
-        </div>
-        <div class="wallet-status-btns">
-          <button id="btn-wallet-switch-sepolia" class="btn-primary hidden">SWITCH TO SEPOLIA</button>
-          <button id="btn-wallet-disconnect" class="btn-secondary hidden">DISCONNECT</button>
+      <!-- Connected Account Card (hidden while disconnected) -->
+      <div id="wallet-connected-card" class="wallet-connected-card hidden">
+        <div class="wallet-connected-top">
+          <div>
+            <div class="wallet-status-main" id="wallet-modal-status"></div>
+            <div class="wallet-status-sub" id="wallet-modal-sub"></div>
+          </div>
+          <div class="wallet-status-btns">
+            <button id="btn-wallet-switch-sepolia" class="wallet-action-primary hidden">Switch to Sepolia</button>
+            <button id="btn-wallet-disconnect" class="wallet-action-ghost hidden">Disconnect</button>
+          </div>
         </div>
       </div>
 
-      <div class="wallet-section">
-        <div id="wallet-eip6963-list" class="wallet-provider-grid"></div>
-        <div class="wallet-wc-row">
-          <button id="btn-wallet-connect-wc" class="wallet-provider-btn wc-btn">
-            <span class="wallet-wc-badge">WC</span>
-            <span>
-              <strong>WALLETCONNECT v2</strong>
-              <small>MetaMask, Rabby, Trust, Coinbase, Phantom, OKX</small>
+      <!-- Wallet List -->
+      <div class="wallet-list-wrap">
+        <div id="wallet-eip6963-list" class="wallet-provider-list"></div>
+
+        <button id="btn-wallet-connect-wc" class="wallet-row-btn">
+          <span class="wallet-row-left">
+            <span class="wallet-wc-icon" aria-hidden="true">
+              <svg width="22" height="14" viewBox="0 0 24 15" fill="none"><path d="M5.1 3.3C8.9-.4 15.1-.4 18.9 3.3l.5.5c.2.2.2.5 0 .7l-1.6 1.5c-.1.1-.3.1-.4 0l-.6-.6c-2.7-2.6-7-2.6-9.6 0l-.7.6c-.1.1-.3.1-.4 0L4.5 4.5c-.2-.2-.2-.5 0-.7l.6-.5Zm16.9 3.2 1.4 1.4c.2.2.2.5 0 .7l-6.4 6.2c-.2.2-.5.2-.7 0l-4.5-4.4c-.1-.1-.2-.1-.2 0l-4.5 4.4c-.2.2-.5.2-.7 0L0 8.6c-.2-.2-.2-.5 0-.7l1.4-1.4c.2-.2.5-.2.7 0l4.5 4.4c.1.1.2.1.2 0l4.5-4.4c.2-.2.5-.2.7 0l4.5 4.4c.1.1.2.1.2 0l4.5-4.4c.2-.2.6-.2.8 0Z" fill="#e2a246"/></svg>
             </span>
-          </button>
-        </div>
+            <span class="wallet-row-text">
+              <strong>WalletConnect</strong>
+              <small>Scan QR or connect mobile wallet</small>
+            </span>
+          </span>
+          <span class="wallet-row-tag">QR / Mobile</span>
+        </button>
+
         <div id="wallet-wc-qr-panel" class="wallet-wc-qr-panel hidden">
           <div class="wc-qr-frame">
-            <canvas id="wallet-wc-qr-canvas" width="184" height="184"></canvas>
+            <canvas id="wallet-wc-qr-canvas" width="180" height="180"></canvas>
           </div>
           <div class="wc-qr-meta">
-            <div class="wc-qr-title">SCAN OR TAP MOBILE WALLET</div>
-            <div class="wc-qr-sub" id="wallet-wc-status">Generating WalletConnect v2 pairing URI...</div>
+            <div class="wc-qr-title">Scan with your mobile wallet</div>
+            <div class="wc-qr-sub" id="wallet-wc-status">Generating pairing code...</div>
             <div id="wallet-wc-deeplinks" class="wc-deeplink-row"></div>
-            <button id="btn-wc-copy-uri" class="btn-secondary" style="margin-top:8px;">COPY URI</button>
+            <button id="btn-wc-copy-uri" class="wallet-action-ghost" style="margin-top:8px;">Copy URI</button>
           </div>
         </div>
       </div>
 
-      <div class="wallet-section">
+      <!-- Confidential Balances (only shown once wallet is connected) -->
+      <div id="wallet-balances-section" class="wallet-section hidden">
         <div class="wallet-tokens-head">
-          <span class="audit-section-label">ERC-7984 CONFIDENTIAL BALANCES</span>
-          <button id="btn-decrypt-balances" class="btn-primary wallet-decrypt-btn hidden">DECRYPT (EIP-712)</button>
+          <span class="wallet-section-label">Confidential Tokens (ERC-7984)</span>
+          <button id="btn-decrypt-balances" class="wallet-action-primary hidden">Decrypt</button>
         </div>
         <div id="wallet-token-grid" class="wallet-token-grid"></div>
+      </div>
+
+      <div class="wallet-modal-footer">
+        <span class="wallet-net-dot"></span>
+        <span>Ethereum Sepolia · Chain ID 11155111</span>
       </div>
     </div>
   </div>

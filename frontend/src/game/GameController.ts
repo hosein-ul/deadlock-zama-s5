@@ -357,18 +357,42 @@ export class GameController {
       const container = document.getElementById('wallet-eip6963-list');
       if (!container) return;
       if (wallets.length === 0) {
-        container.innerHTML =
-          '<div class="wallet-status-sub" style="grid-column:1/-1;padding:6px 2px;">No injected browser wallet detected. Use <strong>WalletConnect v2</strong> below to pair any mobile or desktop EVM wallet.</div>';
+        const popular = [
+          { name: 'MetaMask', tag: 'MM', color: '#e2761b' },
+          { name: 'Rabby Wallet', tag: 'RB', color: '#8697ff' },
+          { name: 'Coinbase Wallet', tag: 'CB', color: '#3b82f6' },
+          { name: 'Trust Wallet', tag: 'TW', color: '#3375bb' },
+          { name: 'Phantom', tag: 'PH', color: '#ab9ff2' },
+        ];
+        container.innerHTML = popular
+          .map(
+            (w) => `<button type="button" class="wallet-row-btn wallet-quick-wc" data-wallet-name="${w.name}">
+              <span class="wallet-row-left">
+                <span class="wallet-monogram" style="border-color:${w.color}55;color:${w.color};">${w.tag}</span>
+                <span class="wallet-row-text"><strong>${w.name}</strong></span>
+              </span>
+              <span class="wallet-row-chevron">›</span>
+            </button>`
+          )
+          .join('');
+        container.querySelectorAll<HTMLButtonElement>('.wallet-quick-wc').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            document.getElementById('btn-wallet-connect-wc')?.click();
+          });
+        });
         return;
       }
       container.innerHTML = wallets
         .map((w, idx) => {
           const iconHtml = w.icon
-            ? `<img src="${w.icon}" alt="" style="width:22px;height:22px;object-fit:contain;border-radius:3px;" />`
-            : `<span class="wallet-wc-badge">${w.name.slice(0, 2).toUpperCase()}</span>`;
-          return `<button class="wallet-provider-btn" data-wallet-idx="${idx}">
-            ${iconHtml}
-            <span><strong>${w.name}</strong><small>${w.source === 'EIP6963' ? 'EIP-6963 Detected' : 'Browser Injected'}</small></span>
+            ? `<img src="${w.icon}" alt="" class="wallet-row-img" />`
+            : `<span class="wallet-monogram">${w.name.slice(0, 2).toUpperCase()}</span>`;
+          return `<button type="button" class="wallet-row-btn wallet-provider-btn" data-wallet-idx="${idx}">
+            <span class="wallet-row-left">
+              ${iconHtml}
+              <span class="wallet-row-text"><strong>${w.name}</strong></span>
+            </span>
+            <span class="wallet-row-tag installed">Installed</span>
           </button>`;
         })
         .join('');
@@ -376,14 +400,15 @@ export class GameController {
         btn.addEventListener('click', async () => {
           const w = wallets[Number(btn.dataset.walletIdx)];
           if (!w) return;
-          const sub = document.getElementById('wallet-modal-sub');
-          if (sub) sub.textContent = `Connecting to ${w.name}...`;
+          btn.disabled = true;
           try {
             const summary = await this.fhe.sepolia.connectInjectedWallet(w);
             if (summary.isSepolia) this.setNetworkModeUI('SEPOLIA');
             this.syncWalletUI();
           } catch (err) {
-            if (sub) sub.textContent = `Wallet error: ${(err as Error).message}`;
+            this.fhe.log('WalletError', (err as Error).message, 'system');
+          } finally {
+            btn.disabled = false;
           }
         });
       });
@@ -546,19 +571,18 @@ export class GameController {
         : `WALLET · ${wager.token}`;
     }
 
+    document.getElementById('wallet-connected-card')?.classList.toggle('hidden', !sep.isConnected);
+    document.getElementById('wallet-balances-section')?.classList.toggle('hidden', !sep.isConnected);
+
     const modalStatus = document.getElementById('wallet-modal-status');
     const modalSub = document.getElementById('wallet-modal-sub');
-    if (modalStatus) {
-      modalStatus.textContent = sep.isConnected
-        ? `${sep.activeWalletName.toUpperCase()} · ${sep.getShortAddress()} · ${sep.getNetworkLabel()}`
-        : 'DISCONNECTED · LOCAL FHEVM SIMULATOR';
+    if (modalStatus && sep.isConnected) {
+      modalStatus.textContent = `${sep.activeWalletName} · ${sep.getShortAddress()}`;
     }
-    if (modalSub) {
-      modalSub.textContent = sep.isConnected
-        ? sep.isSepolia
-          ? `Connected to Ethereum Sepolia (${sep.contractAddress.slice(0, 10)}...${sep.contractAddress.slice(-6)}).`
-          : 'Wrong network detected — click SWITCH TO SEPOLIA (11155111) to play on-chain.'
-        : 'Connect MetaMask, Rabby, Coinbase, Trust, Phantom, Brave, OKX, or any mobile wallet via QR.';
+    if (modalSub && sep.isConnected) {
+      modalSub.textContent = sep.isSepolia
+        ? 'Ethereum Sepolia (11155111)'
+        : 'Wrong network — switch to Ethereum Sepolia';
     }
 
     document.getElementById('btn-wallet-switch-sepolia')?.classList.toggle('hidden', !sep.isConnected || sep.isSepolia);
