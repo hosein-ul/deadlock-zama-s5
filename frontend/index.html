@@ -365,18 +365,18 @@
   <!-- UNIVERSAL EVM WALLET & ERC-7984 CONFIDENTIAL CHIPS MODAL -->
   <div id="wallet-modal" class="hidden">
     <div class="wallet-window">
-      <div class="audit-header">
+      <div class="wallet-header-clean">
         <div>
-          <div class="waiver-stamp">EIP-6963 · WALLETCONNECT v2 · ERC-7984 VAULT</div>
-          <div class="audit-title">DEADLOCK WALLET &amp; CONFIDENTIAL CHIPS</div>
+          <div class="wallet-kicker">ETHEREUM SEPOLIA · EVM WALLET</div>
+          <div class="audit-title">CONNECT WALLET</div>
         </div>
-        <button id="btn-close-wallet" class="audit-close">ESC / CLOSE</button>
+        <button id="btn-close-wallet" class="wallet-x-btn" aria-label="Close">✕</button>
       </div>
 
       <div class="wallet-status-banner">
         <div>
-          <div class="wallet-status-main" id="wallet-modal-status">DISCONNECTED · LOCAL FHEVM SIMULATOR</div>
-          <div class="wallet-status-sub" id="wallet-modal-sub">Connect MetaMask, Rabby, Coinbase, Trust, Phantom, Brave, OKX, or any mobile wallet via QR.</div>
+          <div class="wallet-status-main" id="wallet-modal-status">NOT CONNECTED</div>
+          <div class="wallet-status-sub" id="wallet-modal-sub">Select a browser wallet or connect via WalletConnect v2.</div>
         </div>
         <div class="wallet-status-btns">
           <button id="btn-wallet-switch-sepolia" class="btn-primary hidden">SWITCH TO SEPOLIA</button>
@@ -385,14 +385,13 @@
       </div>
 
       <div class="wallet-section">
-        <div class="audit-section-label">DETECTED EVM WALLETS (EIP-6963) &amp; MOBILE CONNECT</div>
         <div id="wallet-eip6963-list" class="wallet-provider-grid"></div>
         <div class="wallet-wc-row">
           <button id="btn-wallet-connect-wc" class="wallet-provider-btn wc-btn">
             <span class="wallet-wc-badge">WC</span>
             <span>
-              <strong>WALLETCONNECT v2 (QR &amp; MOBILE)</strong>
-              <small>Scan from MetaMask, Rabby, Trust, Rainbow, Coinbase, Phantom, OKX</small>
+              <strong>WALLETCONNECT v2</strong>
+              <small>MetaMask, Rabby, Trust, Coinbase, Phantom, OKX</small>
             </span>
           </button>
         </div>
@@ -401,18 +400,18 @@
             <canvas id="wallet-wc-qr-canvas" width="184" height="184"></canvas>
           </div>
           <div class="wc-qr-meta">
-            <div class="wc-qr-title">SCAN WITH ANY EVM MOBILE WALLET</div>
-            <div class="wc-qr-sub" id="wallet-wc-status">Generating encrypted WalletConnect v2 pairing URI...</div>
+            <div class="wc-qr-title">SCAN OR TAP MOBILE WALLET</div>
+            <div class="wc-qr-sub" id="wallet-wc-status">Generating WalletConnect v2 pairing URI...</div>
             <div id="wallet-wc-deeplinks" class="wc-deeplink-row"></div>
-            <button id="btn-wc-copy-uri" class="btn-secondary" style="margin-top:8px;">COPY PAIRING URI</button>
+            <button id="btn-wc-copy-uri" class="btn-secondary" style="margin-top:8px;">COPY URI</button>
           </div>
         </div>
       </div>
 
       <div class="wallet-section">
         <div class="wallet-tokens-head">
-          <span class="audit-section-label">ERC-7984 CONFIDENTIAL BALANCES (euint64 · HOLDER-ONLY)</span>
-          <button id="btn-decrypt-balances" class="btn-primary wallet-decrypt-btn">DECRYPT VIA EIP-712</button>
+          <span class="audit-section-label">ERC-7984 CONFIDENTIAL BALANCES</span>
+          <button id="btn-decrypt-balances" class="btn-primary wallet-decrypt-btn hidden">DECRYPT (EIP-712)</button>
         </div>
         <div id="wallet-token-grid" class="wallet-token-grid"></div>
       </div>

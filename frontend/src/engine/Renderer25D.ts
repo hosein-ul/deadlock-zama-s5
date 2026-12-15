@@ -166,6 +166,7 @@ export class Renderer25D {
   private muzzleFlash = 0;
   private muzzleOrigin = { x: 0.5, y: 0.5 };
   private bloodPulse = 0;
+  private impactStamp: { text: string; sub: string; color: string; timer: number; maxTimer: number } | null = null;
   private dustMotes: DustMote[] = [];
   private smokePlumes: SmokePlume[] = [];
   private sparks: WeldingSpark[] = [];
@@ -363,14 +364,29 @@ export class Renderer25D {
     this.spawnEjectedShell(breechX, breechY, isLive);
 
     if (!isLive) {
-      this.camShake = Math.max(this.camShake, 2.5);
+      this.camShake = Math.max(this.camShake, 3.5);
+      this.impactStamp = {
+        text: '* CLICK *',
+        sub: target === 'SELF' ? 'BLANK SHELL · EXTRA TURN' : 'BLANK SHELL · NO DAMAGE',
+        color: '#8da7b5',
+        timer: 1.15,
+        maxTimer: 1.15,
+      };
       return;
     }
 
     // Live blast VFX
     this.muzzleFlash = 1.0;
     const isHitPlayer = target === 'SELF' || target === 'PLAYER';
-    this.camShake = Math.max(this.camShake, isHitPlayer ? 28 : 15);
+    const dmg = this.sawed ? 2 : 1;
+    this.camShake = Math.max(this.camShake, isHitPlayer ? 34 : 22);
+    this.impactStamp = {
+      text: this.sawed ? `LIVE BLAST · -${dmg} CHARGES` : `LIVE HIT · -${dmg} CHARGE`,
+      sub: isHitPlayer ? 'DEFIBRILLATOR ENGAGED' : 'DEALER HIT · VERIFIED VIA ZAMA KMS',
+      color: '#d9483b',
+      timer: 1.35,
+      maxTimer: 1.35,
+    };
     if (isHitPlayer) {
       this.bloodPulse = 1.0;
       this.muzzleOrigin = { x: 0.5, y: 0.72 };
@@ -380,8 +396,8 @@ export class Renderer25D {
 
     const smokeX = this.width * this.muzzleOrigin.x;
     const smokeY = this.height * this.muzzleOrigin.y;
-    this.spawnGunsmoke(smokeX, smokeY, isHitPlayer ? 18 : 14);
-    this.spawnWeldingSparks(smokeX, smokeY, 16);
+    this.spawnGunsmoke(smokeX, smokeY, isHitPlayer ? 24 : 20);
+    this.spawnWeldingSparks(smokeX, smokeY, 24);
   }
 
   /**
@@ -590,9 +606,13 @@ export class Renderer25D {
       this.shellLineupTimer += dt;
     }
 
-    // Muzzle flash & blood pulse decay
-    this.muzzleFlash = Math.max(0, this.muzzleFlash - dt * 7.5);
-    this.bloodPulse = Math.max(0, this.bloodPulse - dt * 1.35);
+    // Muzzle flash, blood pulse, and shot impact stamp decay
+    this.muzzleFlash = Math.max(0, this.muzzleFlash - dt * 5.2);
+    this.bloodPulse = Math.max(0, this.bloodPulse - dt * 1.1);
+    if (this.impactStamp) {
+      this.impactStamp.timer -= dt;
+      if (this.impactStamp.timer <= 0) this.impactStamp = null;
+    }
 
     // Update dust motes
     for (const m of this.dustMotes) {
@@ -1707,6 +1727,36 @@ export class Renderer25D {
       ctx.fillRect(0, 0, W + 128, H + 128);
     }
     ctx.restore();
+
+    // Diegetic shot impact stamp (LIVE HIT / BLANK CLICK)
+    if (this.impactStamp && this.defibTimer <= 0.45) {
+      const s = this.impactStamp;
+      const progress = 1 - s.timer / s.maxTimer;
+      const alpha = progress < 0.12 ? progress / 0.12 : Math.min(1, s.timer / 0.35);
+      const lift = progress * 22;
+      const cx = W * 0.5;
+      const cy = H * 0.36 - lift;
+      const fontSize = Math.max(18, Math.min(34, Math.round(W * 0.026)));
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `700 ${fontSize}px "IBM Plex Mono", "Courier New", monospace`;
+      const textW = ctx.measureText(s.text).width;
+      const boxW = Math.max(240, textW + 44);
+      const boxH = fontSize + 36;
+      ctx.fillStyle = 'rgba(8, 7, 6, 0.86)';
+      ctx.fillRect(cx - boxW * 0.5, cy - boxH * 0.5, boxW, boxH);
+      ctx.strokeStyle = s.color;
+      ctx.lineWidth = 1.6;
+      ctx.strokeRect(cx - boxW * 0.5, cy - boxH * 0.5, boxW, boxH);
+      ctx.fillStyle = s.color;
+      ctx.fillText(s.text, cx, cy - 8);
+      ctx.font = `600 ${Math.max(10, Math.round(fontSize * 0.38))}px "IBM Plex Mono", "Courier New", monospace`;
+      ctx.fillStyle = '#d9d1bf';
+      ctx.fillText(s.sub, cx, cy + fontSize * 0.46);
+      ctx.restore();
+    }
 
     // Iconic Buckshot Roulette Defibrillator Blackout & Shock Revival
     if (this.defibTimer > 0) {

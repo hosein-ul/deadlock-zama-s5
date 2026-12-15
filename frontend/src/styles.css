@@ -1933,14 +1933,59 @@ html, body {
 
 .wallet-window {
   width: 100%;
-  max-width: 740px;
-  max-height: 92dvh;
+  max-width: 520px;
+  max-height: 90dvh;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
-  background: #14120e;
-  border: 1px solid rgba(217, 160, 67, 0.42);
+  background: #12100d;
+  border: 1px solid rgba(217, 160, 67, 0.36);
   box-shadow: 0 24px 72px rgba(0, 0, 0, 0.92);
-  padding: 20px 22px;
+  padding: 18px 20px;
+}
+
+.wallet-header-clean {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid rgba(217, 160, 67, 0.18);
+}
+
+.wallet-kicker {
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  color: #b79c6b;
+  margin-bottom: 4px;
+}
+
+.wallet-x-btn {
+  width: 34px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: 1px solid rgba(232, 222, 203, 0.22);
+  color: #d9d1bf;
+  font-size: 14px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.wallet-x-btn:hover {
+  border-color: #e2a246;
+  color: #e2a246;
+}
+
+.wallet-empty-note {
+  grid-column: 1 / -1;
+  padding: 10px 12px;
+  background: rgba(10, 9, 7, 0.72);
+  border: 1px dashed rgba(217, 160, 67, 0.22);
+  color: #a39784;
+  font-size: 11px;
+  line-height: 1.45;
 }
 
 .wallet-status-banner {

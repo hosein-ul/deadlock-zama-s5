@@ -585,42 +585,59 @@ export class GameController {
       pvpStake.textContent = `${formatTokenAmount(wager.stakeAmount, wager.token)} ${wager.token} (ENCRYPTED)`;
     }
 
+    const decryptBtn = document.getElementById('btn-decrypt-balances') as HTMLButtonElement | null;
+    if (decryptBtn) {
+      const canDecrypt = Boolean(sep.isConnected && sep.isSepolia && sep.vaultContract);
+      decryptBtn.disabled = !canDecrypt;
+      decryptBtn.classList.toggle('hidden', !sep.isConnected);
+    }
+
     const tokenGrid = document.getElementById('wallet-token-grid');
     if (tokenGrid) {
-      tokenGrid.innerHTML = CONFIDENTIAL_TOKEN_LIST.map((cfg) => {
-        const entry = sep.tokenBalances[cfg.symbol];
-        const balStr =
-          entry.isDecrypted && entry.decryptedBalance !== null
-            ? `${formatTokenAmount(entry.decryptedBalance, cfg.symbol)} ${cfg.symbol}`
-            : '██████ (euint64)';
-        return `<div class="token-card">
-          <div class="token-card-left">
-            <img src="${cfg.icon}" class="pixel-icon-sm" alt="${cfg.symbol}" />
-            <div style="min-width:0;">
-              <div class="token-card-symbol">${cfg.symbol}</div>
-              <div class="token-card-balance">${balStr}</div>
-              <div class="token-card-handle">${entry.handle.slice(0, 18)}...</div>
+      if (!sep.isConnected) {
+        tokenGrid.innerHTML = `<div class="wallet-empty-note">Connect your wallet on Ethereum Sepolia (11155111) to view real on-chain ERC-7984 balances.</div>`;
+      } else if (!sep.vaultContract) {
+        tokenGrid.innerHTML = `<div class="wallet-empty-note">Wallet connected on ${sep.getNetworkLabel()}. Supported ERC-7984 table tokens: cUSDT, cUSDC, cETH, cZAMA.</div>`;
+      } else {
+        tokenGrid.innerHTML = CONFIDENTIAL_TOKEN_LIST.map((cfg) => {
+          const entry = sep.tokenBalances[cfg.symbol];
+          const hasHandle = Boolean(entry.handle && entry.handle.length > 10);
+          const balStr =
+            entry.isDecrypted && entry.decryptedBalance !== null
+              ? `${formatTokenAmount(entry.decryptedBalance, cfg.symbol)} ${cfg.symbol}`
+              : hasHandle
+                ? 'ENCRYPTED (euint64)'
+                : '0 (NO BALANCE)';
+          const handleLine = hasHandle ? `<div class="token-card-handle">${entry.handle.slice(0, 18)}...</div>` : '';
+          return `<div class="token-card">
+            <div class="token-card-left">
+              <img src="${cfg.icon}" class="pixel-icon-sm" alt="${cfg.symbol}" />
+              <div style="min-width:0;">
+                <div class="token-card-symbol">${cfg.symbol}</div>
+                <div class="token-card-balance">${balStr}</div>
+                ${handleLine}
+              </div>
             </div>
-          </div>
-          <button type="button" class="token-faucet-btn" data-faucet="${cfg.symbol}">FAUCET</button>
-        </div>`;
-      }).join('');
-      tokenGrid.querySelectorAll<HTMLButtonElement>('.token-faucet-btn').forEach((btn) => {
-        btn.addEventListener('click', async () => {
-          const sym = btn.dataset.faucet as ConfidentialTokenSymbol;
-          if (!sym) return;
-          btn.disabled = true;
-          btn.textContent = '...';
-          try {
-            await this.fhe.sepolia.claimConfidentialFaucet(sym);
-            this.fhe.log('ConfidentialMint', `Minted encrypted ${sym} faucet chips (ERC-7984 euint64)`, 'fhe');
-          } catch (err) {
-            this.fhe.log('FaucetError', (err as Error).message, 'system');
-          } finally {
-            this.syncWalletUI();
-          }
+            <button type="button" class="token-faucet-btn" data-faucet="${cfg.symbol}">CLAIM</button>
+          </div>`;
+        }).join('');
+        tokenGrid.querySelectorAll<HTMLButtonElement>('.token-faucet-btn').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            const sym = btn.dataset.faucet as ConfidentialTokenSymbol;
+            if (!sym) return;
+            btn.disabled = true;
+            btn.textContent = 'SIGN...';
+            try {
+              const res = await this.fhe.sepolia.claimConfidentialFaucet(sym);
+              this.fhe.log('ConfidentialMint', `On-chain ERC-7984 ${sym} claimed (${res.txHash.slice(0, 14)}...)`, 'fhe', res.txHash);
+            } catch (err) {
+              this.fhe.log('FaucetError', (err as Error).message, 'system');
+            } finally {
+              this.syncWalletUI();
+            }
+          });
         });
-      });
+      }
     }
 
     const hiwStrip = document.getElementById('hiw-token-strip');

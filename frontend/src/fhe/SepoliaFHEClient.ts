@@ -122,16 +122,6 @@ declare global {
   }
 }
 
-function randomHandleHex(): string {
-  const bytes = new Uint8Array(32);
-  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
-    crypto.getRandomValues(bytes);
-  } else {
-    for (let i = 0; i < 32; i++) bytes[i] = Math.floor(Math.random() * 256);
-  }
-  return '0x' + Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-}
-
 /**
  * Universal EVM Wallet + Live Ethereum Sepolia + ERC-7984 + Zama Relayer SDK Client.
  * Supports EIP-6963 multi-injected wallets, legacy injected wallets, and WalletConnect v2 QR/deep links.
@@ -162,12 +152,12 @@ export class SepoliaFHEClient {
     this.contractAddress = this.resolveInitialAddress('contract', 'VITE_DEADLOCK_ADDRESS', CONTRACT_STORAGE_KEY, DEFAULT_DEADLOCK_ADDRESS);
     this.vaultAddress = this.resolveInitialAddress('vault', 'VITE_VAULT_ADDRESS', VAULT_STORAGE_KEY, '');
 
-    // Initialize encrypted euint64 token balance entries (hidden until holder EIP-712 decrypt)
+    // Initialize empty on-chain ERC-7984 balance entries — zero fake handles until connected on Sepolia
     this.tokenBalances = {
-      cUSDT: { symbol: 'cUSDT', handle: randomHandleHex(), decryptedBalance: null, isDecrypted: false },
-      cUSDC: { symbol: 'cUSDC', handle: randomHandleHex(), decryptedBalance: null, isDecrypted: false },
-      cETH:  { symbol: 'cETH',  handle: randomHandleHex(), decryptedBalance: null, isDecrypted: false },
-      cZAMA: { symbol: 'cZAMA', handle: randomHandleHex(), decryptedBalance: null, isDecrypted: false },
+      cUSDT: { symbol: 'cUSDT', handle: '', decryptedBalance: null, isDecrypted: false },
+      cUSDC: { symbol: 'cUSDC', handle: '', decryptedBalance: null, isDecrypted: false },
+      cETH:  { symbol: 'cETH',  handle: '', decryptedBalance: null, isDecrypted: false },
+      cZAMA: { symbol: 'cZAMA', handle: '', decryptedBalance: null, isDecrypted: false },
     };
 
     this.discovery.start();
@@ -545,29 +535,21 @@ export class SepoliaFHEClient {
       return this.tokenBalances;
     }
 
-    // Local FHEVM Simulator / fallback holder decryption
-    for (const cfg of CONFIDENTIAL_TOKEN_LIST) {
-      const entry = this.tokenBalances[cfg.symbol];
-      if (entry.decryptedBalance === null) {
-        entry.decryptedBalance = cfg.simInitialBalance;
-      }
-      entry.isDecrypted = true;
-    }
-    return this.tokenBalances;
+    throw new Error('Connect a Sepolia wallet with a deployed ERC-7984 Vault and Zama Relayer SDK to decrypt real on-chain balances.');
   }
 
-  public async claimConfidentialFaucet(symbol: ConfidentialTokenSymbol): Promise<{ handle: string; txHash?: string }> {
+  public async claimConfidentialFaucet(symbol: ConfidentialTokenSymbol): Promise<{ handle: string; txHash: string }> {
     const cfg = CONFIDENTIAL_TOKENS[symbol];
-    if (this.vaultContract && this.isSepolia) {
-      const tx = await this.vaultContract.requestFaucet(cfg.id);
-      const receipt = await tx.wait();
-      await this.refreshConfidentialBalanceHandles();
-      return { handle: this.tokenBalances[symbol].handle, txHash: receipt.hash };
+    if (!this.isConnected || !this.isSepolia) {
+      throw new Error('Connect your EVM wallet on Ethereum Sepolia (11155111) first.');
     }
-    const entry = this.tokenBalances[symbol];
-    entry.handle = randomHandleHex();
-    entry.decryptedBalance = (entry.decryptedBalance ?? cfg.simInitialBalance) + cfg.simInitialBalance;
-    return { handle: entry.handle };
+    if (!this.vaultContract) {
+      throw new Error('ERC-7984 Vault contract is not deployed/configured on Sepolia yet.');
+    }
+    const tx = await this.vaultContract.requestFaucet(cfg.id);
+    const receipt = await tx.wait();
+    await this.refreshConfidentialBalanceHandles();
+    return { handle: this.tokenBalances[symbol].handle, txHash: receipt.hash };
   }
 
   // ==================== DEADLOCK.SOL LIVE ON-CHAIN METHODS ====================
